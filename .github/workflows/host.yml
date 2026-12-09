@@ -20,4 +20,5 @@ jobs:
         working-directory: host
         env:
           FBTDECK_BROWSER_NO_SANDBOX: '1'
+          FBTDECK_BROWSER_LOG: '1'
         run: npm test

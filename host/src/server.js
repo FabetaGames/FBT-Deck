@@ -197,11 +197,15 @@ function startPluginServer(deck, cfg, log) {
       '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
       '--disable-gpu', '--mute-audio', '--disable-background-networking', '--disable-sync',
       '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+      '--password-store=basic', '--use-mock-keychain', '--disable-dev-shm-usage',
+      '--disable-features=Translate,MediaRouter,OptimizationHints',
       `--user-data-dir=${profile}`, `http://127.0.0.1:${cfg.pluginPort}/__runner`,
     ];
     if (process.env.FBTDECK_BROWSER_NO_SANDBOX === '1' || (process.platform === 'linux' && process.getuid && process.getuid() === 0)) args.unshift('--no-sandbox');
     log(`Iniciando navegador headless para plugins HTML: ${exe}`);
-    browser = spawn(exe, args, { stdio: 'ignore', windowsHide: true });
+    const debug = process.env.FBTDECK_BROWSER_LOG === '1';
+    browser = spawn(exe, args, { stdio: debug ? ['ignore', 'pipe', 'pipe'] : 'ignore', windowsHide: true });
+    if (debug) for (const s of [browser.stdout, browser.stderr]) s.on('data', (d) => log(`[navegador] ${String(d).trimEnd()}`));
     browser.on('exit', () => {
       browser = null; runner = null;
       if (!stopping && pendingHtml.size) setTimeout(ensureBrowser, 3000); // reabre se cair
@@ -248,6 +252,7 @@ function startPluginServer(deck, cfg, log) {
     if (url.pathname === '/__runner') {
       if (runner) runner.close();
       runner = conn;
+      log('Navegador headless pronto');
       for (const msg of pendingHtml.values()) conn.send(msg);
       conn.on('close', () => { if (runner === conn) runner = null; });
       return;
