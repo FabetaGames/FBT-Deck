@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; min-height: 100vh; background: #000; color: #e8e8ea; font: 16px/1.45 system-ui, sans-serif;
+    padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 20px calc(20px + env(safe-area-inset-left)); }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  .muted { color: #9a9ca3; font-size: 14px; }
+  .err { background: #3a1616; color: #ffb4b4; border-radius: 10px; padding: 10px 12px; margin: 12px 0; }
+  .list { margin: 14px 0; display: grid; gap: 8px; }
+  .pc { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; padding: 14px 16px;
+    border-radius: 12px; border: 1px solid #2a2c31; background: #141519; color: inherit; font: inherit; }
+  .pc small { color: #9a9ca3; display: block; }
+  .pc::after { content: "›"; font-size: 26px; color: #3a7bfd; }
+  button.main { background: #3a7bfd; color: #fff; border: 0; border-radius: 10px; padding: 11px 16px; font: inherit; }
+  form { display: flex; gap: 8px; margin-top: 8px; }
+  input { flex: 1; min-width: 0; font: inherit; color: #fff; background: #111; border: 1px solid #333; border-radius: 10px; padding: 10px 12px; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid #3a7bfd; border-right-color: transparent; border-radius: 50%; animation: r .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  h2 { font-size: 15px; margin: 24px 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FBT Deck</h1>
+  <div class="muted">Escolha o PC com o FBT Deck aberto (mesma rede Wi-Fi).</div>
+  <div id="err" class="err" hidden></div>
+
+  <div id="status" class="muted" style="margin-top:16px"></div>
+  <div id="list" class="list"></div>
+  <button id="scan" class="main" type="button">Procurar de novo</button>
+
+  <h2>Ou digite o endereço</h2>
+  <div class="muted">Aparece no terminal do FBT Deck, por exemplo 192.168.0.10:3900</div>
+  <form id="manual">
+    <input id="addr" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="192.168.0.10:3900" required>
+    <button class="main" type="submit">Conectar</button>
+  </form>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const app = window.FBTDeckApp;
+
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get('erro')) { $('err').hidden = false; $('err').textContent = hash.get('erro'); }
+
+function pcButton(name, host, port) {
+  const b = document.createElement('button');
+  b.className = 'pc';
+  b.type = 'button';
+  b.innerHTML = '<span><b></b><small></small></span>';
+  b.querySelector('b').textContent = name;
+  b.querySelector('small').textContent = host + ':' + port;
+  b.onclick = () => app.connect(host, port);
+  return b;
+}
+
+window.onDiscover = (list) => {
+  $('scan').disabled = false;
+  $('list').textContent = '';
+  if (!list.length) {
+    $('status').textContent = 'Nenhum PC encontrado. Confira se o FBT Deck está aberto e se o firewall libera as portas 3900 (TCP) e 3901 (UDP).';
+  } else {
+    $('status').textContent = list.length === 1 ? '1 PC encontrado:' : list.length + ' PCs encontrados:';
+    for (const pc of list) $('list').appendChild(pcButton(pc.name, pc.host, pc.port));
+  }
+  const last = app.lastServer();
+  if (last) {
+    const u = new URL(last);
+    if (!list.some((pc) => pc.host === u.hostname && String(pc.port) === u.port)) {
+      $('addr').value = u.host;
+    }
+  }
+};
+
+function scan() {
+  $('scan').disabled = true;
+  $('status').innerHTML = '<span class="spin"></span>Procurando PCs na rede…';
+  app.discover();
+}
+$('scan').onclick = scan;
+
+$('manual').onsubmit = (e) => {
+  e.preventDefault();
+  const v = $('addr').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const m = /^([^:]+)(?::(\d+))?$/.exec(v);
+  if (!m) return;
+  app.connect(m[1], Number(m[2] || 3900));
+};
+
+if (app) scan();
+else $('status').textContent = 'Esta página só funciona dentro do app FBT Deck.';
+</script>
+</body>
+</html>

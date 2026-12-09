@@ -1,0 +1,29 @@
+[hidden] { display: none !important; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#deck { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: grid; place-content: center; }
+.key { position: relative; border-radius: 14%; background: #161616; overflow: hidden; transition: transform .06s; contain: strict; }
+.key.empty { background: #0b0b0b; }
+.key.pressed { transform: scale(.92); filter: brightness(.75); }
+.key img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.key .t { position: absolute; left: 4%; right: 4%; text-align: center; white-space: pre-line; line-height: 1.1; pointer-events: none;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; font-weight: 600; overflow: hidden; }
+.key .t.top { top: 6%; } .key .t.middle { top: 50%; transform: translateY(-50%); } .key .t.bottom { bottom: 6%; }
+.key .fb { position: absolute; inset: 0; display: grid; place-items: center; font-size: 220%; font-weight: 700; animation: fb 1s forwards; pointer-events: none; }
+.key .fb.ok { background: #1f9d4dcc; } .key .fb.alert { background: #d18b00cc; }
+@keyframes fb { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+#bar { position: fixed; right: calc(8px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; opacity: .55; }
+#dot { width: 10px; height: 10px; border-radius: 50%; background: #c33; }
+#dot.on { background: #2b2; }
+#bar button { background: #222; color: #ddd; border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; }
+
+#pair { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 24px; max-width: 420px; margin: 0 auto; background: #000; z-index: 2; }
+#pair h1 { font-size: 22px; margin: 0 0 8px; }
+#pair form { display: flex; gap: 8px; margin-top: 12px; }
+#pair input { flex: 1; font-size: 26px; letter-spacing: 6px; text-align: center; padding: 10px; border-radius: 10px; border: 1px solid #444; background: #111; color: #fff; }
+#pair button { font-size: 17px; padding: 0 18px; border-radius: 10px; border: 0; background: #3a7bfd; color: #fff; }
+#pairMsg { color: #f77; min-height: 1.4em; }
+#pager { display: inline-flex; align-items: center; gap: 4px; }
+#pager[hidden] { display: none !important; }
+#pg { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }

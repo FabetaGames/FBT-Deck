@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 12px; background: #17181b; color: #e8e8ea; font: 13px system-ui, sans-serif; }
+  .row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  input, button { font: inherit; color: inherit; background: #101114; border: 1px solid #2a2c31; border-radius: 6px; padding: 5px 8px; }
+  input { width: 70px; } button { cursor: pointer; }
+</style></head>
+<body>
+<div class="row"><label for="step">Somar a cada toque</label><input id="step" type="number" min="1" value="1"></div>
+<div class="row"><button id="reset">Zerar contador</button><span id="now"></span></div>
+<script>
+// Property Inspector de exemplo: edita settings e conversa com o plugin.
+let ws, ctx, action, settings = {};
+const $ = (id) => document.getElementById(id);
+function show() {
+  $('step').value = settings.step || 1;
+  $('now').textContent = 'Valor atual: ' + (settings.count || 0);
+}
+function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+  ctx = uuid;
+  const a = JSON.parse(actionInfo);
+  action = a.action;
+  settings = a.payload.settings || {};
+  show();
+  ws = new WebSocket('ws://127.0.0.1:' + port);
+  ws.onopen = () => ws.send(JSON.stringify({ event: registerEvent, uuid }));
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.event === 'didReceiveSettings') { settings = m.payload.settings || {}; show(); }
+  };
+}
+$('step').addEventListener('input', (e) => {
+  settings.step = Math.max(1, parseInt(e.target.value, 10) || 1);
+  ws.send(JSON.stringify({ event: 'setSettings', context: ctx, payload: settings }));
+});
+$('reset').onclick = () => ws.send(JSON.stringify({ event: 'sendToPlugin', action, context: ctx, payload: { reset: true } }));
+</script>
+</body></html>

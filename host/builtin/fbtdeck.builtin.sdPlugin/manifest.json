@@ -1,0 +1,14 @@
+{
+  "Name": "FBT Deck",
+  "UUID": "fbtdeck.builtin",
+  "Version": "1.0.0",
+  "Author": "FBT Deck",
+  "Description": "Ações internas de navegação entre páginas.",
+  "SDKVersion": 2,
+  "Icon": "imgs/next",
+  "Actions": [
+    { "UUID": "fbtdeck.builtin.next", "Name": "Próxima página", "Icon": "imgs/next", "States": [{ "Image": "imgs/next", "ShowTitle": false }] },
+    { "UUID": "fbtdeck.builtin.prev", "Name": "Página anterior", "Icon": "imgs/prev", "States": [{ "Image": "imgs/prev", "ShowTitle": false }] },
+    { "UUID": "fbtdeck.builtin.page", "Name": "Ir para página", "Icon": "imgs/page", "PropertyInspectorPath": "pi/page.html", "States": [{ "Image": "imgs/page", "TitleAlignment": "bottom", "FontSize": 12 }] }
+  ]
+}

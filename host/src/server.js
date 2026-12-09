@@ -1,0 +1,314 @@
+// Servidores HTTP/WebSocket: um na rede (celular + config) e um só local (plugins).
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const { spawn, execFileSync } = require('child_process');
+const { acceptUpgrade } = require('./ws');
+const { safeJoin } = require('./plugins');
+
+const PUBLIC = path.join(__dirname, '..', 'public');
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.gif': 'image/gif',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+};
+
+const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+
+function sendFile(res, file, cache = 'no-cache') {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': cache });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+
+function sendJSON(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(body);
+}
+
+function readBody(req, max = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(new Error('corpo grande demais')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch (e) { reject(e); } });
+  });
+}
+
+function lanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+  return out;
+}
+
+// ---------------- servidor do celular e da configuração ----------------
+function startPhoneServer(deck, cfg, log) {
+  const clients = new Set();
+  const pairFails = []; // limita tentativas de PIN
+  const tokenOk = (t) => typeof t === 'string' && t.length === cfg.token.length &&
+    crypto.timingSafeEqual(Buffer.from(t), Buffer.from(cfg.token));
+
+  const broadcast = (msg) => { const s = JSON.stringify(msg); for (const c of clients) c.send(s); };
+  deck.on('key', (key) => broadcast({ type: 'key', key }));
+  deck.on('layout', (layout) => broadcast({ type: 'layout', ...layout }));
+  deck.on('feedback', (f) => broadcast({ type: 'feedback', ...f }));
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const p = url.pathname;
+    const local = isLoopback(req);
+    try {
+      // --- app do celular (público; a conexão exige token) ---
+      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFile(res, path.join(PUBLIC, 'mobile', 'index.html'));
+      if (req.method === 'GET' && ['/app.js', '/app.css', '/manifest.webmanifest', '/icon.svg'].includes(p)) return sendFile(res, path.join(PUBLIC, 'mobile', p.slice(1)));
+
+      if (req.method === 'POST' && p === '/api/pair') {
+        const now = Date.now();
+        while (pairFails.length && now - pairFails[0] > 60000) pairFails.shift();
+        if (pairFails.length >= 5) return sendJSON(res, 429, { error: 'Muitas tentativas. Aguarde 1 minuto.' });
+        const body = await readBody(req);
+        if (String(body.pin || '') === cfg.pin) return sendJSON(res, 200, { token: cfg.token });
+        pairFails.push(now);
+        return sendJSON(res, 403, { error: 'PIN incorreto' });
+      }
+
+      if (req.method === 'GET' && p.startsWith('/asset/')) {
+        if (!local && !tokenOk(url.searchParams.get('t'))) { res.writeHead(403); return res.end(); }
+        const m = /^\/asset\/(\d+)\/(.+)$/.exec(p);
+        const plugin = m && deck.plugins[Number(m[1])];
+        const file = plugin && safeJoin(plugin.dir, decodeURIComponent(m[2]));
+        if (!file) { res.writeHead(404); return res.end(); }
+        return sendFile(res, file, 'max-age=3600');
+      }
+
+      // --- configuração: só a partir do próprio PC ---
+      if (p === '/config' || p === '/config.js' || p.startsWith('/api/')) {
+        if (!local) { res.writeHead(403); return res.end('Configuração disponível só no próprio PC.'); }
+        if (p === '/config') return sendFile(res, path.join(PUBLIC, 'config', 'index.html'));
+        if (p === '/config.js') return sendFile(res, path.join(PUBLIC, 'config', 'config.js'));
+        if (req.method === 'GET' && p === '/api/state') {
+          return sendJSON(res, 200, {
+            token: cfg.token, pin: cfg.pin, port: cfg.port,
+            urls: lanAddresses().map((ip) => `http://${ip}:${cfg.port}/`),
+            layout: deck.layout(), plugins: deck.actionList(),
+            profileKeys: Object.fromEntries(Object.entries(deck.keys()).map(([id, k]) => [id, {
+              action: k.action, title: k.title,
+              pi: deck.piContext(id) ? `http://127.0.0.1:${cfg.pluginPort}/pi/${k.context}` : null,
+            }])),
+          });
+        }
+        if (req.method === 'POST' && p === '/api/page') {
+          const b = await readBody(req);
+          deck.setPage(Number(b.page));
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/page/add') {
+          const page = deck.addPage();
+          deck.setPage(page);
+          return sendJSON(res, 200, { ok: true, page });
+        }
+        if (req.method === 'POST' && p === '/api/page/remove') {
+          const b = await readBody(req);
+          deck.removePage(Number(b.page));
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/key') {
+          const b = await readBody(req);
+          deck.assignKey(String(b.id), b.action || null);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/title') {
+          const b = await readBody(req);
+          deck.setTitle(String(b.id), b.title);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/grid') {
+          const b = await readBody(req);
+          deck.setGrid(Number(b.cols), Number(b.rows));
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/reload') {
+          deck.reloadPlugins();
+          return sendJSON(res, 200, { ok: true });
+        }
+      }
+      res.writeHead(404); res.end('not found');
+    } catch (e) {
+      sendJSON(res, 400, { error: e.message });
+    }
+  });
+
+  server.on('upgrade', (req, socket) => {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname !== '/ws' || (!isLoopback(req) && !tokenOk(url.searchParams.get('t')))) {
+      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+    const conn = acceptUpgrade(req, socket);
+    if (!conn) return;
+    clients.add(conn);
+    conn.send({ type: 'layout', ...deck.layout() });
+    conn.on('message', (text) => {
+      let m; try { m = JSON.parse(text); } catch { return; }
+      if (m.type === 'press') deck.press(String(m.id));
+      else if (m.type === 'release') deck.release(String(m.id));
+      else if (m.type === 'page') deck.setPage(Number(m.page));
+      else if (m.type === 'ping') conn.send({ type: 'pong' });
+    });
+    conn.on('close', () => clients.delete(conn));
+  });
+
+  server.listen(cfg.port, cfg.bind || '0.0.0.0', () => {
+    log(`Config no PC:   http://127.0.0.1:${cfg.port}/config`);
+    for (const ip of lanAddresses()) log(`No celular:     http://${ip}:${cfg.port}/   (PIN ${cfg.pin})`);
+  });
+  return server;
+}
+
+// ---------------- servidor local dos plugins (+ runner de plugins HTML) ----------------
+function startPluginServer(deck, cfg, log) {
+  let runner = null;          // conexão do navegador headless
+  let browser = null;         // processo do navegador
+  let stopping = false;
+  const pendingHtml = new Map(); // regId -> mensagem de load
+
+  deck.on('html-load', ({ regId, plugin }) => {
+    for (const [id, m] of pendingHtml) if (m.plugin === plugin.uuid) pendingHtml.delete(id);
+    const msg = { type: 'load', regId, plugin: plugin.uuid, src: `/html/${regId}` };
+    pendingHtml.set(regId, msg);
+    if (runner) runner.send(msg);
+    else ensureBrowser();
+  });
+
+  function ensureBrowser() {
+    if (browser) return;
+    const exe = findBrowser(cfg.browserPath);
+    if (!exe) { log('Nenhum Chrome/Edge encontrado: plugins HTML não vão rodar (defina "browserPath" no config.json).'); return; }
+    const profile = path.join(cfg.dataDir, 'browser-profile');
+    const args = [
+      '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+      '--disable-gpu', '--mute-audio', '--disable-background-networking', '--disable-sync',
+      '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+      `--user-data-dir=${profile}`, `http://127.0.0.1:${cfg.pluginPort}/__runner`,
+    ];
+    if (process.env.FBTDECK_BROWSER_NO_SANDBOX === '1' || (process.platform === 'linux' && process.getuid && process.getuid() === 0)) args.unshift('--no-sandbox');
+    log(`Iniciando navegador headless para plugins HTML: ${exe}`);
+    browser = spawn(exe, args, { stdio: 'ignore', windowsHide: true });
+    browser.on('exit', () => {
+      browser = null; runner = null;
+      if (!stopping && pendingHtml.size) setTimeout(ensureBrowser, 3000); // reabre se cair
+    });
+    browser.on('error', (e) => { log(`Navegador: ${e.message}`); browser = null; });
+  }
+
+  const server = http.createServer((req, res) => {
+    if (!isLoopback(req)) { res.writeHead(403); return res.end(); }
+    const url = new URL(req.url, 'http://x');
+    const p = url.pathname;
+    if (p === '/__runner') return sendFile(res, path.join(PUBLIC, 'runner.html'));
+
+    // Página do plugin HTML com o "boot" que o software da Elgato faria.
+    let m = /^\/html\/([0-9A-F]{32})$/.exec(p);
+    if (m) {
+      const b = deck.htmlBoot(m[1]);
+      if (!b) { res.writeHead(404); return res.end(); }
+      return serveBooted(res, b.plugin, b.file, `${b.port},${JSON.stringify(b.regId)},'registerPlugin',${JSON.stringify(b.info)}`);
+    }
+    // Property Inspector (aberto num iframe da página de configuração).
+    m = /^\/pi\/([0-9A-F]{32})$/.exec(p);
+    if (m) {
+      const b = deck.piBoot(m[1]);
+      if (!b) { res.writeHead(404); return res.end('Property Inspector indisponível'); }
+      return serveBooted(res, b.plugin, b.file,
+        `${b.port},${JSON.stringify(b.context)},'registerPropertyInspector',${JSON.stringify(b.info)},${JSON.stringify(b.actionInfo)}`);
+    }
+    m = /^\/pfile\/(\d+)\/(.+)$/.exec(p);
+    if (m) {
+      const plugin = deck.plugins[Number(m[1])];
+      const file = plugin && safeJoin(plugin.dir, decodeURIComponent(m[2]));
+      if (!file) { res.writeHead(404); return res.end(); }
+      return sendFile(res, file);
+    }
+    res.writeHead(404); res.end();
+  });
+
+  server.on('upgrade', (req, socket) => {
+    if (!isLoopback(req)) return socket.destroy();
+    const url = new URL(req.url, 'http://x');
+    const conn = acceptUpgrade(req, socket);
+    if (!conn) return;
+    if (url.pathname === '/__runner') {
+      if (runner) runner.close();
+      runner = conn;
+      for (const msg of pendingHtml.values()) conn.send(msg);
+      conn.on('close', () => { if (runner === conn) runner = null; });
+      return;
+    }
+    deck.attachPluginSocket(conn);
+  });
+
+  server.listen(cfg.pluginPort, '127.0.0.1');
+  return { server, stop: () => { stopping = true; if (browser) browser.kill(); } };
+}
+
+// Serve o HTML de um plugin com <base> apontando para a pasta dele e a chamada
+// connectElgatoStreamDeckSocket(...) que o software oficial faria ao carregar.
+function serveBooted(res, plugin, file, callArgs) {
+  let html;
+  try { html = fs.readFileSync(file, 'utf8'); } catch { res.writeHead(404); return res.end(); }
+  const relDir = path.relative(plugin.dir, path.dirname(file)).split(path.sep).filter(Boolean).map(encodeURIComponent).join('/');
+  const base = `<base href="/pfile/${plugin.idx}/${relDir ? relDir + '/' : ''}">`;
+  const script = `<script>window.addEventListener('load',function(){connectElgatoStreamDeckSocket(${callArgs});});</script>`;
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (h) => h + base) : base + html;
+  html = /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, script + '</body>') : html + script;
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(html);
+}
+
+// Descoberta na rede: o app Android manda "FBTDECK_DISCOVER" por broadcast UDP
+// e cada host responde com nome e porta.
+function startDiscovery(cfg, log) {
+  const dgram = require('dgram');
+  const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+  sock.on('message', (msg, rinfo) => {
+    if (msg.toString().trim() !== 'FBTDECK_DISCOVER') return;
+    const reply = Buffer.from(JSON.stringify({ app: 'fbtdeck', name: os.hostname(), port: cfg.port }));
+    sock.send(reply, rinfo.port, rinfo.address);
+  });
+  sock.on('error', (e) => log(`Descoberta UDP desativada: ${e.message}`));
+  sock.bind(cfg.discoveryPort || 3901);
+  return sock;
+}
+
+function findBrowser(custom) {
+  if (custom && fs.existsSync(custom)) return custom;
+  const env = process.env;
+  const candidates = process.platform === 'win32' ? [
+    `${env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${env['ProgramFiles(x86)']}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
+  ] : process.platform === 'darwin' ? [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  ] : [];
+  for (const c of candidates) if (c && fs.existsSync(c)) return c;
+  if (process.platform === 'linux') {
+    for (const n of ['google-chrome', 'chromium', 'chromium-browser', 'microsoft-edge']) {
+      try { return execFileSync('which', [n]).toString().trim(); } catch {}
+    }
+  }
+  return null;
+}
+
+module.exports = { startPhoneServer, startPluginServer, startDiscovery, lanAddresses };
