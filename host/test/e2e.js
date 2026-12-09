@@ -58,8 +58,10 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   ok(trav.status === 404, 'path traversal bloqueado');
 
   // Plugin HTML (precisa de Chrome/Edge)
-  await sleep(4000);
-  const clock = decodeURIComponent(keys['2,0'].image || '');
+  // O navegador headless pode demorar para abrir na primeira vez (ex.: no CI): espera até 20 s.
+  const clockOf = () => decodeURIComponent(keys['2,0'].image || '');
+  for (let i = 0; i < 80 && !/\d\d:\d\d:\d\d/.test(clockOf()); i++) await sleep(250);
+  const clock = clockOf();
   ok(/\d\d:\d\d:\d\d/.test(clock), 'relógio HTML atualizando via navegador headless: ' + (clock.match(/\d\d:\d\d:\d\d/) || ['nada'])[0]);
   const before = clock;
   await sleep(1500);
