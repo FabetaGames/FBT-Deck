@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FBT Deck · Configuração</title>
+<link rel="icon" href="/icon.svg">
 <style>
   :root { --bg:#0f1012; --panel:#17181b; --line:#2a2c31; --text:#e8e8ea; --muted:#9a9ca3; --accent:#3a7bfd; }
   * { box-sizing: border-box; }
@@ -51,11 +52,12 @@
       Colunas <input type="number" id="cols" min="1" max="12">
       Linhas <input type="number" id="rows" min="1" max="8">
       <button id="applyGrid">Aplicar</button>
+      <button id="openPlugins" title="Abre a pasta onde você coloca os plugins .sdPlugin">Abrir pasta de plugins</button>
       <button id="reload" title="Procurar plugins novos nas pastas">Recarregar plugins</button>
     </div>
     <div id="pages"></div>
     <div id="grid"></div>
-    <p class="muted">Clique numa tecla e escolha uma ação à direita. Coloque plugins <code>.sdPlugin</code> na pasta <code>plugins</code> (ou adicione pastas em <code>data/config.json</code>).</p>
+    <p class="muted">Clique numa tecla e escolha uma ação à direita. Para adicionar plugins, clique em <b>Abrir pasta de plugins</b>, copie para lá as pastas <code>.sdPlugin</code> e clique em <b>Recarregar plugins</b>.</p>
   </section>
   <aside>
     <h2 id="selTitle">Nenhuma tecla selecionada</h2>

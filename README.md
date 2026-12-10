@@ -20,31 +20,34 @@ Quem roda os plugins é o PC, do mesmo jeito que o software oficial faria. O cel
 | Pasta | O que tem |
 |---|---|
 | `host/` | Host do PC: Node.js puro, **sem dependências**, com uso de RAM em torno de 50 MB |
+| `windows/` | App da bandeja (`FBTDeck.exe`, em C#), ícone e script do instalador (Inno Setup) |
 | `android/` | App Android em Java puro (WebView), sem bibliotecas extras |
-| `.github/workflows/` | Gera o APK e roda os testes do host a cada push |
+| `.github/workflows/` | Gera o instalador do Windows e o APK, e testa o host, a cada push |
 
-## Usando no PC
+## Instalando no PC (Windows 10/11)
 
-1. Instale o **Node.js 20+** (https://nodejs.org).
-2. Rode `node host.js` dentro de `host/`. No Windows, dê dois cliques em `host/iniciar.cmd`.
-3. Abra a configuração em `http://127.0.0.1:3900/config`. Lá você monta as páginas, escolhe a ação de cada tecla e ajusta as configurações de cada ação (o Property Inspector do plugin).
-4. Na primeira vez, o Windows pergunta sobre o firewall. Permita o acesso em **redes privadas**: o celular usa a porta 3900 (TCP) e a 3901 (UDP).
+1. Baixe o **FBT-Deck-Mobile-Setup.exe**: na página de **Releases**, ou em **Actions → Instalador Windows → Artifacts**.
+2. Dê dois cliques no instalador e avance. Não precisa instalar mais nada: o Node vai embutido e o firewall é configurado sozinho.
+3. Pronto. O FBT Deck fica como um **ícone perto do relógio**. Na primeira vez, ele abre a configuração no navegador.
 
-### Plugins
+No ícone da bandeja você encontra:
 
-Copie as pastas `*.sdPlugin` para `host/plugins/`, ou adicione outras pastas em `host/data/config.json`:
+- **Abrir configuração** (ou dois cliques no ícone): para montar as páginas, escolher a ação de cada tecla e ajustar cada ação.
+- **No celular / PIN:** o endereço e o código para conectar o celular. Clique no endereço para copiá-lo.
+- **Abrir pasta de plugins:** copie para lá as pastas `*.sdPlugin` e clique em *Recarregar plugins* na configuração.
+- **Iniciar com o Windows**, **Reiniciar**, **Ver log** e **Sair**.
 
-```json
-"pluginDirs": ["./plugins", "%APPDATA%\\Elgato\\StreamDeck\\Plugins"]
-```
-
-Não deixe o software da Elgato aberto ao mesmo tempo usando a mesma pasta, senão o plugin roda duas vezes.
+Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e são mantidos nas atualizações. Para atualizar, basta rodar o instalador novo por cima.
 
 | Tipo de plugin | Como roda |
 |---|---|
-| Node.js (SDK v2) | Com o Node do próprio PC |
-| Executável (`.exe` / binário Mac) | Direto |
-| HTML (SDK clássico) | Num Edge/Chrome headless que você já tem instalado. Ele só abre se algum plugin HTML estiver em uso |
+| Node.js (SDK v2) | Com o Node embutido |
+| Executável (`.exe`) | Direto |
+| HTML (SDK clássico) | No Edge do Windows, escondido, aberto só se algum plugin HTML estiver em uso |
+
+### Rodando a partir do código (desenvolvimento)
+
+Com o Node.js 20+ instalado, rode `node host.js` dentro de `host/`. Nesse modo, os dados ficam em `host/data/`.
 
 ## Usando no celular
 
@@ -76,7 +79,8 @@ Para compilar localmente, abra a pasta `android/` no Android Studio, ou rode `gr
 - A porta dos plugins (28196) só aceita conexões do próprio PC.
 - A página de configuração só abre no próprio PC.
 - O celular precisa de um token, que recebe ao digitar o PIN. Depois de 5 PINs errados, o host bloqueia novas tentativas por 1 minuto.
-- Para gerar PIN e token novos, apague `pin` e `token` em `host/data/config.json`.
+- A configuração recusa pedidos vindos de outros sites (verificação de Origin e Host), o que bloqueia CSRF e DNS rebinding.
+- Para gerar PIN e token novos, apague `pin` e `token` em `config.json` (dentro de `%APPDATA%\FBT Deck Mobile`) e reinicie o FBT Deck pelo ícone.
 
 ## O que já funciona do SDK
 

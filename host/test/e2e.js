@@ -150,7 +150,34 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   u.close();
   ok(reply && reply.app === 'fbtdeck' && reply.port === 3900, 'descoberta UDP responde com a porta');
 
+  // ---------- segurança local ----------
+  const raw = (method, p, headers, body) => new Promise((resolve) => {
+    const r = require('http').request({ host: '127.0.0.1', port: 3900, path: p, method, headers }, (res) => { res.resume(); resolve(res.statusCode); });
+    r.on('error', () => resolve(0));
+    r.end(body);
+  });
+  ok(await raw('GET', '/api/state', { Host: 'evil.example:3900' }) === 403, 'DNS rebinding bloqueado (Host estranho)');
+  ok(await raw('POST', '/api/key', { 'Content-Type': 'application/json', Origin: 'http://evil.example' }, '{"id":"0,0"}') === 403, 'POST de outro site bloqueado (Origin)');
+  ok(await raw('POST', '/api/key', { 'Content-Type': 'text/plain' }, '{"id":"0,0"}') === 415, 'POST sem JSON recusado');
+  const evilWs = await new Promise((resolve) => {
+    const r = require('http').request({ host: '127.0.0.1', port: 3900, path: '/ws', headers: {
+      Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', Origin: 'http://evil.example' } });
+    r.on('upgrade', () => resolve(101));
+    r.on('response', (res) => resolve(res.statusCode));
+    r.on('error', () => resolve(-1));
+    r.on('close', () => resolve(-1));
+    r.end();
+  });
+  ok(evilWs !== 101, 'WebSocket aberto por outro site sem token é recusado');
+
   ws.close();
+  // ---------- desligamento pedido pelo app da bandeja ----------
+  ok((await post('/api/shutdown', {})).ok, 'aceita pedido de desligamento');
+  const exited = await new Promise((resolve) => { host.once('exit', () => resolve(true)); setTimeout(() => resolve(false), 5000); });
+  ok(exited, 'host encerra sozinho após /api/shutdown');
+  const prof = JSON.parse(fs.readFileSync(path.join(dataDir, 'profile.json'), 'utf8'));
+  ok(prof.pages.length === 2 && prof.pages[0].keys['0,0'], 'perfil salvo antes de sair');
+
   console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo');
   finish(fails ? 1 : 0);
 })().catch((e) => { console.error(e); finish(1); });

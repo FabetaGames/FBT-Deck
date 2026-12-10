@@ -122,6 +122,7 @@ function renderSelection() {
 $('saveTitle').onclick = act(async () => { await api('/api/title', { id: selected, title: $('title').value }); await load(); });
 $('clear').onclick = act(async () => { await api('/api/key', { id: selected, action: null }); await load(); });
 $('applyGrid').onclick = act(async () => { await api('/api/grid', { cols: +$('cols').value, rows: +$('rows').value }); selected = null; await load(); });
+$('openPlugins').onclick = act(() => api('/api/open-plugins', {}));
 $('reload').onclick = act(async () => { await api('/api/reload', {}); await load(); });
 
 // Atualização ao vivo (mesmo canal do celular).

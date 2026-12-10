@@ -1,0 +1,109 @@
+name: Instalador Windows
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Teste do host no Windows
+        working-directory: host
+        run: npm test
+
+      - name: Montar a pasta do programa (com Node embutido)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist/runtime, dist/host/plugins | Out-Null
+          $node = (Get-Command node).Source
+          Copy-Item $node dist/runtime/node.exe
+          $lic = Join-Path (Split-Path $node) 'LICENSE'
+          if (Test-Path $lic) { Copy-Item $lic dist/runtime/LICENSE-node.txt }
+          Copy-Item host/host.js, host/package.json dist/host/
+          Copy-Item host/src, host/public, host/builtin dist/host/ -Recurse
+          & dist/runtime/node.exe --version
+
+      - name: Compilar FBTDeck.exe (app da bandeja)
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize+ /out:dist\FBTDeck.exe /win32icon:windows\app.ico `
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll windows\FBTDeck.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Gerar o instalador
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.3.0' }
+          & $iscc /Q "/DAppVersion=$ver" windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item out\FBT-Deck-Mobile-Setup.exe | Select-Object Name, Length
+
+      - name: Testar a instalação de verdade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Process out\FBT-Deck-Mobile-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=autostart' -Wait
+          $app = "$env:ProgramFiles\FBT Deck Mobile"
+          foreach ($f in 'FBTDeck.exe','runtime\node.exe','host\host.js','unins000.exe') {
+            if (!(Test-Path "$app\$f")) { throw "faltando: $f" }
+          }
+          netsh advfirewall firewall show rule name="FBT Deck Mobile" | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'regra do firewall não foi criada' }
+
+          Start-Process "$app\FBTDeck.exe" -ArgumentList '--minimizado'
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Milliseconds 500
+            try { Invoke-WebRequest http://127.0.0.1:3900/icon.svg -UseBasicParsing -TimeoutSec 2 | Out-Null; $ok = $true } catch {}
+          }
+          if (-not $ok) { Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log" -ErrorAction SilentlyContinue; throw 'o host não respondeu' }
+          $state = Invoke-RestMethod http://127.0.0.1:3900/api/state
+          "PIN gerado: $($state.pin)  |  ações: $(($state.plugins | ForEach-Object { $_.actions.Count } | Measure-Object -Sum).Sum)"
+          if (!(Test-Path "$env:APPDATA\FBT Deck Mobile\plugins")) { throw 'pasta de plugins do usuário não foi criada' }
+          Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"
+
+          # Segunda abertura não pode criar outro host (instância única).
+          Start-Process "$app\FBTDeck.exe"
+          Start-Sleep 3
+          $hosts = @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$app\runtime\node.exe" })
+          if ($hosts.Count -ne 1) { throw "esperava 1 host, encontrou $($hosts.Count)" }
+
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$app\FBTDeck.exe") { throw 'desinstalação deixou arquivos' }
+          netsh advfirewall firewall show rule name="FBT Deck Mobile" | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw 'regra do firewall ficou depois de desinstalar' }
+          $left = @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$app\runtime\node.exe" })
+          if ($left.Count -ne 0) { throw 'host ficou rodando depois de desinstalar' }
+          'Instalação, execução, instância única e desinstalação: OK'
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FBT-Deck-Mobile-Setup
+          path: out/FBT-Deck-Mobile-Setup.exe
+
+      - name: Anexar ao Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/FBT-Deck-Mobile-Setup.exe

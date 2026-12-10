@@ -19,6 +19,19 @@ const MIME = {
 };
 
 const isLoopback = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+// Proteções para o que só o próprio PC pode fazer:
+// - Host precisa ser 127.0.0.1/localhost (bloqueia DNS rebinding);
+// - Origin, se houver, precisa ser a própria página (bloqueia sites tentando mexer no host).
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+const hostIsLocal = (req) => LOCAL_HOSTS.has(String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase());
+const originOk = (req) => !req.headers.origin || req.headers.origin === `http://${req.headers.host}`;
+const trustedLocal = (req) => isLoopback(req) && hostIsLocal(req) && originOk(req);
+
+function openFolder(dir) {
+  const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [dir]]
+    : process.platform === 'darwin' ? ['open', [dir]] : ['xdg-open', [dir]];
+  try { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false }).unref(); } catch {}
+}
 
 function sendFile(res, file, cache = 'no-cache') {
   fs.stat(file, (err, st) => {
@@ -64,7 +77,7 @@ function startPhoneServer(deck, cfg, log) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
-    const local = isLoopback(req);
+    const local = trustedLocal(req);
     try {
       // --- app do celular (público; a conexão exige token) ---
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFile(res, path.join(PUBLIC, 'mobile', 'index.html'));
@@ -92,6 +105,17 @@ function startPhoneServer(deck, cfg, log) {
       // --- configuração: só a partir do próprio PC ---
       if (p === '/config' || p === '/config.js' || p.startsWith('/api/')) {
         if (!local) { res.writeHead(403); return res.end('Configuração disponível só no próprio PC.'); }
+        if (req.method === 'POST' && !/^application\/json/i.test(req.headers['content-type'] || '')) {
+          return sendJSON(res, 415, { error: 'use application/json' });
+        }
+        if (req.method === 'POST' && p === '/api/open-plugins') {
+          openFolder(cfg.userPlugins);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/shutdown') {
+          sendJSON(res, 200, { ok: true });
+          return setTimeout(() => deck.emit('shutdown-request'), 50);
+        }
         if (p === '/config') return sendFile(res, path.join(PUBLIC, 'config', 'index.html'));
         if (p === '/config.js') return sendFile(res, path.join(PUBLIC, 'config', 'config.js'));
         if (req.method === 'GET' && p === '/api/state') {
@@ -148,7 +172,7 @@ function startPhoneServer(deck, cfg, log) {
 
   server.on('upgrade', (req, socket) => {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname !== '/ws' || (!isLoopback(req) && !tokenOk(url.searchParams.get('t')))) {
+    if (url.pathname !== '/ws' || (!tokenOk(url.searchParams.get('t')) && !trustedLocal(req))) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;
     }
@@ -166,6 +190,7 @@ function startPhoneServer(deck, cfg, log) {
     conn.on('close', () => clients.delete(conn));
   });
 
+  server.on('error', (e) => fatal(log, e, cfg.port));
   server.listen(cfg.port, cfg.bind || '0.0.0.0', () => {
     log(`Config no PC:   http://127.0.0.1:${cfg.port}/config`);
     for (const ip of lanAddresses()) log(`No celular:     http://${ip}:${cfg.port}/   (PIN ${cfg.pin})`);
@@ -214,7 +239,7 @@ function startPluginServer(deck, cfg, log) {
   }
 
   const server = http.createServer((req, res) => {
-    if (!isLoopback(req)) { res.writeHead(403); return res.end(); }
+    if (!isLoopback(req) || !hostIsLocal(req)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
     if (p === '/__runner') return sendFile(res, path.join(PUBLIC, 'runner.html'));
@@ -245,7 +270,7 @@ function startPluginServer(deck, cfg, log) {
   });
 
   server.on('upgrade', (req, socket) => {
-    if (!isLoopback(req)) return socket.destroy();
+    if (!isLoopback(req) || !hostIsLocal(req)) return socket.destroy();
     const url = new URL(req.url, 'http://x');
     const conn = acceptUpgrade(req, socket);
     if (!conn) return;
@@ -260,8 +285,16 @@ function startPluginServer(deck, cfg, log) {
     deck.attachPluginSocket(conn);
   });
 
+  server.on('error', (e) => fatal(log, e, cfg.pluginPort));
   server.listen(cfg.pluginPort, '127.0.0.1');
   return { server, stop: () => { stopping = true; if (browser) browser.kill(); } };
+}
+
+function fatal(log, e, port) {
+  log(e.code === 'EADDRINUSE'
+    ? `ERRO: a porta ${port} já está em uso (o FBT Deck já está aberto, ou outro programa usa essa porta).`
+    : `ERRO: ${e.message}`);
+  process.exit(2);
 }
 
 // Serve o HTML de um plugin com <base> apontando para a pasta dele e a chamada
