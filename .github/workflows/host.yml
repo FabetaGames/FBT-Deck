@@ -1,0 +1,24 @@
+name: Host (PC) - testes
+
+on:
+  push:
+    branches: ['**']
+    paths: ['host/**', '.github/workflows/host.yml']
+  pull_request:
+    paths: ['host/**', '.github/workflows/host.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Teste ponta a ponta (celular simulado, plugins Node e HTML, Property Inspector)
+        working-directory: host
+        env:
+          FBTDECK_BROWSER_NO_SANDBOX: '1'
+          FBTDECK_BROWSER_LOG: '1'
+        run: npm test

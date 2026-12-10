@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>FBT Deck runner</title></head>
+<body>
+<script>
+// Roda dentro do navegador headless: cada plugin HTML vive num iframe.
+const frames = new Map();
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/__runner`);
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type !== 'load') return;
+    const old = frames.get(m.plugin);
+    if (old) old.remove();
+    const f = document.createElement('iframe');
+    f.src = m.src;
+    document.body.appendChild(f);
+    frames.set(m.plugin, f);
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+</script>
+</body></html>

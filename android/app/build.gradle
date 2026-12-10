@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Assinatura: se o CI (ou você) definir FBT_KEYSTORE, o APK sai assinado com a sua chave
+// (permite instalar atualizações por cima). Sem ela, usa a chave de debug.
+def fbtKeystore = System.getenv('FBT_KEYSTORE')
+
+android {
+    namespace 'com.fabetagames.fbtdeck'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.fabetagames.fbtdeck'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '2') as int)
+        versionName '0.3.0'
+    }
+
+    signingConfigs {
+        if (fbtKeystore) {
+            create('release') {
+                storeFile file(fbtKeystore)
+                storePassword System.getenv('FBT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('FBT_KEY_ALIAS')
+                keyPassword System.getenv('FBT_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig fbtKeystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,59 @@
+{
+  "Name": "FBT Deck Demo",
+  "UUID": "com.fbtdeck.demo",
+  "Version": "1.0.0",
+  "Author": "FBT Deck",
+  "Description": "Plugin Node de exemplo: contador e alternador.",
+  "SDKVersion": 2,
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "20"
+  },
+  "Icon": "imgs/plugin",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.4"
+  },
+  "Actions": [
+    {
+      "UUID": "com.fbtdeck.demo.counter",
+      "Name": "Contador",
+      "Icon": "imgs/counter",
+      "Tooltip": "Soma 1 a cada toque",
+      "States": [
+        {
+          "Image": "imgs/counter",
+          "TitleAlignment": "bottom",
+          "FontSize": 14
+        }
+      ],
+      "PropertyInspectorPath": "pi/counter.html"
+    },
+    {
+      "UUID": "com.fbtdeck.demo.toggle",
+      "Name": "Liga/Desliga",
+      "Icon": "imgs/toggle-off",
+      "States": [
+        {
+          "Image": "imgs/toggle-off",
+          "Title": "OFF",
+          "TitleAlignment": "bottom"
+        },
+        {
+          "Image": "imgs/toggle-on",
+          "Title": "ON",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    }
+  ]
+}

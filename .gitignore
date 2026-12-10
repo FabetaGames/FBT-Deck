@@ -1,0 +1,14 @@
+# Host (PC)
+host/data/
+node_modules/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
+*.jks
+*.keystore
+*.apk

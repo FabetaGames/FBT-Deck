@@ -1,0 +1,15 @@
+{
+  "Name": "FBT Deck Relógio (HTML)",
+  "UUID": "com.fbtdeck.clock",
+  "Version": "1.0.0",
+  "Author": "FBT Deck",
+  "Description": "Plugin HTML de exemplo, no estilo do SDK antigo.",
+  "SDKVersion": 2,
+  "CodePath": "index.html",
+  "Icon": "imgs/clock",
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }, { "Platform": "mac", "MinimumVersion": "12" }],
+  "Software": { "MinimumVersion": "5.0" },
+  "Actions": [
+    { "UUID": "com.fbtdeck.clock.time", "Name": "Relógio", "Icon": "imgs/clock", "States": [{ "Image": "imgs/clock", "ShowTitle": false }] }
+  ]
+}
