@@ -179,23 +179,30 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   ok(reply && reply.app === 'fbtdeck' && reply.port === 3900, 'descoberta UDP responde com a porta');
 
   // ---------- fbtdeck.local (mDNS) ----------
+  // Pergunta como um celular: multicast em 224.0.0.251:5353 (com o bit QU, para a resposta vir direto).
   const mdns = require('../src/mdns');
-  const q = Buffer.concat([Buffer.from([0x12, 0x34, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]), mdns.encodeName('fbtdeck.local'), Buffer.from([0, 1, 0x80, 1])]);
-  const md = dgram.createSocket('udp4');
-  const mdReply = await new Promise((res) => {
-    md.on('message', (m) => res(m));
-    md.send(q, 5353, '127.0.0.1');
-    setTimeout(() => res(null), 1500);
-  });
-  md.close();
   const st3 = await (await fetch(BASE + '/api/state')).json();
-  if (st3.urls.length) {
-    ok(mdReply && mdReply.readUInt16BE(0) === 0x1234 && mdReply.readUInt16BE(6) === 1, 'responde fbtdeck.local na rede (mDNS)');
-    const ip = mdReply ? [...mdReply.subarray(mdReply.length - 4)].join('.') : '';
-    ok(st3.urls.some((u) => u.includes(ip)), 'fbtdeck.local aponta para o IP do PC: ' + ip);
-  } else console.log('(sem rede local neste ambiente: teste do mDNS pulado)');
   ok(st3.localName === 'http://fbtdeck.local:3900/', 'configuração mostra o endereço fbtdeck.local');
   ok(st3.urls.every((u) => !u.includes('169.254.')), 'não mostra endereços 169.254 (placa sem rede)');
+  if (st3.urls.length) {
+    const lanIp = new URL(st3.urls[0]).hostname;
+    const q = Buffer.concat([Buffer.from([0x12, 0x34, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]), mdns.encodeName('fbtdeck.local'), Buffer.from([0, 1, 0x80, 1])]);
+    const md = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    await new Promise((r) => md.bind(0, r));
+    try { md.setMulticastLoopback(true); md.setMulticastInterface(lanIp); } catch {}
+    const mdReply = await new Promise((res) => {
+      md.on('message', (m) => { if (m.length > 12 && (m.readUInt16BE(2) & 0x8000)) res(m); });
+      const timers = [];
+      const ask = () => { try { md.send(q, 5353, '224.0.0.251'); } catch {} };
+      ask(); timers.push(setTimeout(ask, 500), setTimeout(ask, 1000));
+      timers.push(setTimeout(() => res(null), 3000));
+      md.once('close', () => timers.forEach(clearTimeout));
+    });
+    md.close();
+    const ip = mdReply ? [...mdReply.subarray(mdReply.length - 4)].join('.') : '';
+    ok(!!mdReply, 'responde fbtdeck.local por multicast, como o celular pergunta (mDNS)');
+    ok(ip !== '' && st3.urls.some((u) => new URL(u).hostname === ip), 'fbtdeck.local aponta para o IP do PC: ' + ip);
+  } else console.log('(sem rede local neste ambiente: teste do mDNS pulado)');
 
   // ---------- segurança local ----------
   const raw = (method, p, headers, body) => new Promise((resolve) => {
