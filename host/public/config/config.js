@@ -62,6 +62,11 @@ function renderGrid(layout) {
     b.className = 'key';
     b.innerHTML = '<img alt=""><span></span>';
     b.onclick = () => { selected = k.id; renderSelection(); };
+    dropTarget(b, (file) => {
+      if (!state.profileKeys[k.id]) return alert('Escolha uma ação para essa tecla antes de trocar o ícone.');
+      selected = k.id;
+      setIconFromFile(file, 'all', k.id);
+    });
     keyEls.set(k.id, b);
     paint(k);
     g.appendChild(b);
@@ -117,7 +122,184 @@ function renderSelection() {
   }
   $('pi').classList.toggle('on', !!url);
   $('piLabel').hidden = !url;
+  renderIcons(pk);
 }
+
+// ---------------- ícones ----------------
+let iconSlot = 0;
+
+function renderIcons(pk) {
+  const box = $('slots');
+  box.textContent = '';
+  if (!pk) return;
+  if (iconSlot >= pk.states) iconSlot = 0;
+  const view = state.layout.keys.find((k) => k.id === selected) || {};
+  for (let i = 0; i < pk.states; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    const pv = document.createElement('div');
+    pv.className = 'pv';
+    if (i === iconSlot && pk.states > 1) pv.style.borderColor = 'var(--accent)';
+    const src = pk.icons[i] || (i === 0 ? view.image : null);
+    if (src) { const im = document.createElement('img'); im.src = src; pv.appendChild(im); }
+    else pv.innerHTML = '<small>padrão</small>';
+    pv.title = 'Escolher imagem';
+    pv.onclick = () => { iconSlot = i; $('iconFile').click(); };
+    dropTarget(pv, (file) => setIconFromFile(file, i));
+    const cap = document.createElement('small');
+    cap.textContent = pk.states > 1 ? `Estado ${i + 1}` : 'Ícone';
+    slot.append(pv, cap);
+    if (pk.icons[i]) {
+      const rm = document.createElement('button');
+      rm.textContent = 'Restaurar';
+      rm.style.fontSize = '11px';
+      rm.onclick = act(() => sendIcon(i, null));
+      slot.appendChild(rm);
+    } else if (pk.states > 1) {
+      const pick = document.createElement('button');
+      pick.textContent = i === iconSlot ? 'Selecionado' : 'Selecionar';
+      pick.style.fontSize = '11px';
+      pick.onclick = () => { iconSlot = i; renderIcons(pk); };
+      slot.appendChild(pick);
+    }
+    box.appendChild(slot);
+  }
+  $('lockIcon').checked = !!pk.lockIcon;
+}
+
+async function sendIcon(stateIdx, image, id = selected) {
+  await api('/api/icon', { id, state: stateIdx, image });
+  await load();
+}
+
+// Imagens comuns viram PNG 144x144 (leve para o celular); SVG e GIF animado vão como estão.
+function fileToIcon(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\//.test(file.type)) return reject(new Error('Escolha um arquivo de imagem.'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      if (/svg|gif/.test(file.type)) {
+        if (dataUrl.length > 1400000) return reject(new Error('Imagem grande demais (máx. ~1 MB).'));
+        return resolve(dataUrl);
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagem não suportado.'));
+      img.onload = () => {
+        const S = 144, c = document.createElement('canvas');
+        c.width = c.height = S;
+        const g = c.getContext('2d');
+        const k = Math.min(S / img.width, S / img.height);
+        const w = img.width * k, h = img.height * k;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (S - w) / 2, (S - h) / 2, w, h);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function textIcon(text, bg, fg) {
+  const S = 144, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, S, S);
+  g.fillStyle = fg;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = 104;
+  const font = (px) => `700 ${px}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji","Segoe UI",system-ui,sans-serif`;
+  g.font = font(size);
+  while (size > 14 && g.measureText(text).width > S - 18) g.font = font(--size);
+  g.fillText(text, S / 2, S / 2 + size * 0.06);
+  return c.toDataURL('image/png');
+}
+
+async function setIconFromFile(file, stateIdx, id = selected) {
+  try { await sendIcon(stateIdx, await fileToIcon(file), id); } catch (e) { alert(e.message); }
+}
+
+function dropTarget(el, onFile) {
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drop'));
+  el.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.classList.remove('drop');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) onFile(f);
+  });
+}
+
+$('iconFile').onchange = () => {
+  const f = $('iconFile').files[0];
+  $('iconFile').value = '';
+  if (f) setIconFromFile(f, iconSlot);
+};
+$('emojiApply').onclick = act(async () => {
+  const t = $('emojiText').value.trim();
+  if (!t) return alert('Digite um emoji ou um texto.');
+  await sendIcon(iconSlot, textIcon(t, $('emojiBg').value, $('emojiFg').value));
+});
+$('lockIcon').onchange = act(async () => {
+  await api('/api/icon', { id: selected, state: 0, lock: $('lockIcon').checked });
+  await load();
+});
+
+// ---------------- plugins de outros Stream Decks ----------------
+async function loadSources() {
+  const r = await api('/api/sources');
+  const list = $('srcList');
+  list.textContent = '';
+  $('srcStatus').textContent = r.scanning ? 'Procurando…' : '';
+  if (!r.items.length) {
+    list.innerHTML = `<p class="muted">${r.scanning ? 'Procurando pastas…' : 'Nenhum outro software de Stream Deck encontrado neste PC.'}</p>`;
+  }
+  for (const it of r.items) {
+    const row = document.createElement('div');
+    row.className = 'src';
+    const info = document.createElement('div');
+    const extra = it.ulanzi ? ` · ${it.ulanzi} no formato Ulanzi (ainda não suportado)` : '';
+    info.innerHTML = '<b></b> <span class="muted"></span><div class="path"></div>';
+    info.querySelector('b').textContent = it.vendor;
+    info.querySelector('span').textContent = `${it.sd} plugin(s)${extra}`;
+    info.querySelector('.path').textContent = it.path;
+    const sel = document.createElement('select');
+    sel.innerHTML = '<option value="use">Usar direto</option><option value="ignore">Ignorar</option>';
+    sel.value = it.mode;
+    sel.onchange = act(async () => { await api('/api/sources/mode', { path: it.path, mode: sel.value }); await load(); await loadSources(); });
+    const copy = document.createElement('button');
+    copy.textContent = 'Copiar para o FBT Deck';
+    copy.disabled = !it.sd;
+    copy.onclick = act(async () => {
+      copy.disabled = true;
+      copy.textContent = 'Copiando…';
+      const res = await api('/api/sources/copy', { path: it.path });
+      alert(`${res.copied} plugin(s) copiado(s)` + (res.skipped ? `, ${res.skipped} já estavam na pasta do FBT Deck` : '') +
+        '.\nEsta pasta passa a ser ignorada: agora os plugins são lidos da pasta do FBT Deck.');
+      await load();
+      await loadSources();
+    });
+    row.append(info, sel, copy);
+    list.appendChild(row);
+  }
+  const used = new Set(r.items.filter((i) => i.mode === 'use').map((i) => i.vendor));
+  const clash = r.running.filter((v) => used.has(v));
+  $('srcWarn').hidden = !clash.length;
+  $('srcWarn').textContent = clash.length
+    ? `${clash.join(' e ')} está aberto agora. Feche esse programa enquanto usa o FBT Deck, senão os plugins rodam duas vezes (cada tecla pode disparar a ação em dobro).`
+    : '';
+  if (r.scanning) setTimeout(() => loadSources().then(load), 2000);
+}
+$('rescan').onclick = act(async () => {
+  $('srcStatus').textContent = 'Procurando…';
+  await api('/api/sources/rescan', {});
+  await load();
+  await loadSources();
+});
 
 $('saveTitle').onclick = act(async () => { await api('/api/title', { id: selected, title: $('title').value }); await load(); });
 $('clear').onclick = act(async () => { await api('/api/key', { id: selected, action: null }); await load(); });
@@ -139,4 +321,4 @@ function live() {
   ws.onclose = () => setTimeout(live, 2000);
 }
 
-load().then(live).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });
+load().then(() => { live(); loadSources().catch(() => {}); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });

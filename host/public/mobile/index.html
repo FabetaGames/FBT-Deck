@@ -31,8 +31,34 @@
   <span id="dot" title="Conexão"></span>
   <button id="switchPc" type="button" hidden>Trocar PC</button>
   <button id="fs" type="button" aria-label="Tela cheia">⛶</button>
+  <button id="opts" type="button" aria-label="Opções">⚙</button>
   <button id="repair" type="button" hidden>Parear de novo</button>
 </div>
+
+<div id="toast" hidden></div>
+
+<section id="sheet" hidden>
+  <div class="card">
+    <h2>Opções</h2>
+    <div id="fsOpts">
+      <button id="fsNow" type="button" class="big">Tela cheia agora</button>
+      <label class="chk"><input type="checkbox" id="autoFs"> Entrar em tela cheia sozinho no primeiro toque</label>
+      <p class="muted">Na tela cheia, a barra de endereço do navegador some. Para sair, deslize a partir da borda da tela ou use o botão Voltar.</p>
+    </div>
+    <div id="iosTip" hidden>
+      <p><b>No iPhone/iPad:</b> o Safari não deixa esconder a barra numa página comum. Para abrir sem a barra:</p>
+      <ol>
+        <li>Toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li>
+        <li>Escolha <b>Adicionar à Tela de Início</b>.</li>
+        <li>Abra o FBT Deck pelo ícone novo: ele abre em tela cheia. Na primeira vez, digite o PIN de novo.</li>
+      </ol>
+    </div>
+    <div class="row">
+      <button id="sheetRepair" type="button">Parear de novo</button>
+      <button id="sheetClose" type="button" class="primary">Fechar</button>
+    </div>
+  </div>
+</section>
 <script src="/app.js"></script>
 </body>
 </html>

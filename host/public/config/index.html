@@ -38,6 +38,26 @@
   #pi { width:100%; height:0; border:0; border-radius:8px; background:#17181b; margin-bottom:12px; display:block; }
   #pi.on { height:220px; border:1px solid var(--line); }
   .sub { font-size:12px; color:var(--muted); margin:2px 0 6px; }
+  .key.drop { border-color:#f7821b; }
+  /* ícones */
+  #iconBox { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:12px; }
+  .slots { display:flex; gap:12px; margin-bottom:8px; }
+  .slot { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .slot .pv { width:72px; height:72px; border-radius:10px; background:#1d1e22; display:grid; place-items:center; overflow:hidden; cursor:pointer; border:2px dashed transparent; }
+  .slot .pv:hover, .slot .pv.drop { border-color:var(--accent); }
+  .slot .pv img { width:100%; height:100%; object-fit:contain; }
+  .slot small { color:var(--muted); font-size:11px; }
+  .emoji { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .emoji input[type=text] { width:110px; }
+  .emoji input[type=color] { width:38px; height:32px; padding:2px; }
+  label.chk { display:flex; gap:6px; align-items:center; font-size:12px; color:var(--muted); margin-top:8px; }
+  /* outras pastas de plugins */
+  #sources { margin-top:26px; border-top:1px solid var(--line); padding-top:14px; }
+  #sources h2 { font-size:15px; margin:0 0 4px; }
+  .src { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px 12px; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .src .path { font-size:12px; color:var(--muted); word-break:break-all; }
+  .warn { background:#3a2a10; color:#ffd08a; border-radius:8px; padding:8px 10px; margin:8px 0; font-size:13px; }
+  .ok { color:#7fd99a; font-size:12px; }
 </style>
 </head>
 <body>
@@ -57,13 +77,35 @@
     </div>
     <div id="pages"></div>
     <div id="grid"></div>
-    <p class="muted">Clique numa tecla e escolha uma ação à direita. Para adicionar plugins, clique em <b>Abrir pasta de plugins</b>, copie para lá as pastas <code>.sdPlugin</code> e clique em <b>Recarregar plugins</b>.</p>
+    <p class="muted">Clique numa tecla e escolha uma ação à direita. Para trocar o ícone, arraste uma imagem para cima da tecla. Para adicionar plugins, clique em <b>Abrir pasta de plugins</b>, copie para lá as pastas <code>.sdPlugin</code> e clique em <b>Recarregar plugins</b>.</p>
+
+    <div id="sources">
+      <h2>Plugins de outros Stream Decks</h2>
+      <div class="muted">O FBT Deck procura sozinho as pastas de plugins da Elgato, Mirabox, Ulanzi e similares neste PC.
+        <b>Usar direto</b> lê os plugins de lá, sem copiar nada, e recebe as atualizações que você instalar pelo outro programa.
+        <b>Copiar</b> traz os plugins para a pasta do FBT Deck, e eles continuam funcionando mesmo se você desinstalar o outro programa.</div>
+      <div id="srcWarn" class="warn" hidden></div>
+      <div id="srcList"></div>
+      <div class="row" style="margin-top:10px"><button id="rescan">Procurar de novo</button><span id="srcStatus" class="muted"></span></div>
+    </div>
   </section>
   <aside>
     <h2 id="selTitle">Nenhuma tecla selecionada</h2>
     <div id="keyTools" hidden>
       <div class="row"><input id="title" placeholder="Título (vazio = do plugin)" style="flex:1"><button id="saveTitle">OK</button></div>
       <div class="row"><button id="clear">Limpar tecla</button></div>
+      <div id="iconBox">
+        <div class="sub" style="margin-top:0">Ícone (clique no quadrado para escolher uma imagem)</div>
+        <div class="slots" id="slots"></div>
+        <div class="emoji">
+          <input type="text" id="emojiText" maxlength="12" placeholder="Emoji ou texto">
+          <input type="color" id="emojiBg" value="#3a7bfd" title="Cor de fundo">
+          <input type="color" id="emojiFg" value="#ffffff" title="Cor do texto">
+          <button id="emojiApply">Usar</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="lockIcon"> Manter meu ícone mesmo quando o plugin trocar a imagem</label>
+        <input type="file" id="iconFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+      </div>
       <div class="sub" id="piLabel" hidden>Configurações da ação</div>
       <iframe id="pi" title="Property Inspector"></iframe>
       <div class="sub">Trocar ação:</div>

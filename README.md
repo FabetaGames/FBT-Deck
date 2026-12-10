@@ -39,6 +39,26 @@ No ícone da bandeja você encontra:
 
 Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e são mantidos nas atualizações. Para atualizar, basta rodar o instalador novo por cima.
 
+### Plugins da Elgato, Mirabox, Ulanzi e outros
+
+Ao abrir, o FBT Deck procura sozinho as pastas de plugins de outros softwares de Stream Deck instalados no PC (Elgato Stream Deck, Mirabox Stream Dock, Ulanzi Studio, AJAZZ...). Na configuração, em **Plugins de outros Stream Decks**, cada pasta encontrada tem duas opções:
+
+- **Usar direto** (é o padrão): lê os plugins de lá, sem copiar nada. O que você instalar pelo outro programa já aparece no FBT Deck.
+- **Copiar para o FBT Deck:** traz os plugins para a pasta do FBT Deck. Eles continuam funcionando mesmo se você desinstalar o outro programa.
+
+Usar a mesma pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes e uma tecla pode disparar a ação em dobro. A configuração avisa quando detecta isso.
+
+Plugins no formato próprio da Ulanzi (`.ulanziPlugin`) são encontrados e contados, mas ainda não rodam.
+
+### Ícones dos botões
+
+Na configuração, selecione a tecla e, em **Ícone**:
+
+- clique no quadrado para escolher uma imagem (PNG, JPG, GIF, WebP ou SVG), ou **arraste a imagem direto para cima da tecla**;
+- ou digite um **emoji ou texto**, escolha as cores e clique em **Usar**.
+
+Ações com 2 estados (liga/desliga) podem ter um ícone para cada estado. Se o plugin troca a imagem sozinho (um relógio, por exemplo), marque **Manter meu ícone** para o seu ícone ficar fixo. O botão **Restaurar** volta ao ícone do plugin.
+
 | Tipo de plugin | Como roda |
 |---|---|
 | Node.js (SDK v2) | Com o Node embutido |
@@ -53,7 +73,12 @@ Com o Node.js 20+ instalado, rode `node host.js` dentro de `host/`. Nesse modo, 
 
 ### Pelo navegador
 
-Abra no celular o endereço que aparece no terminal (por exemplo `http://192.168.0.10:3900`) e digite o **PIN**. Dá para usar "Adicionar à tela inicial".
+Abra no celular o endereço que aparece no ícone do FBT Deck (por exemplo `http://192.168.0.10:3900`) e digite o **PIN**.
+
+- **Tela cheia (sem a barra de endereço):** no Android, basta tocar na tela; o FBT Deck entra em tela cheia sozinho. Isso pode ser desligado no botão **⚙**, que também tem a opção "Tela cheia agora".
+- **iPhone/iPad:** o Safari não deixa esconder a barra numa página comum. Toque em **Compartilhar → Adicionar à Tela de Início** e abra pelo ícone novo, que abre sem a barra. O botão ⚙ mostra esse passo a passo.
+
+
 
 ### Pelo app Android
 

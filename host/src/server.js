@@ -63,7 +63,7 @@ function lanAddresses() {
 }
 
 // ---------------- servidor do celular e da configuração ----------------
-function startPhoneServer(deck, cfg, log) {
+function startPhoneServer(deck, cfg, log, sourceMgr) {
   const clients = new Set();
   const pairFails = []; // limita tentativas de PIN
   const tokenOk = (t) => typeof t === 'string' && t.length === cfg.token.length &&
@@ -125,6 +125,8 @@ function startPhoneServer(deck, cfg, log) {
             layout: deck.layout(), plugins: deck.actionList(),
             profileKeys: Object.fromEntries(Object.entries(deck.keys()).map(([id, k]) => [id, {
               action: k.action, title: k.title,
+              states: (deck.actions.get(k.action) || { states: [{}] }).states.length,
+              icons: k.icons || [], lockIcon: !!k.lockIcon,
               pi: deck.piContext(id) ? `http://127.0.0.1:${cfg.pluginPort}/pi/${k.context}` : null,
             }])),
           });
@@ -160,7 +162,26 @@ function startPhoneServer(deck, cfg, log) {
           return sendJSON(res, 200, { ok: true });
         }
         if (req.method === 'POST' && p === '/api/reload') {
-          deck.reloadPlugins();
+          deck.applyPluginDirs(deck.pluginDirs);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/icon') {
+          const b = await readBody(req, 2 * 1024 * 1024);
+          deck.setIcon(String(b.id), b.state === 'all' ? 'all' : Number(b.state), b.image, b.lock);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (sourceMgr && req.method === 'GET' && p === '/api/sources') return sendJSON(res, 200, await sourceMgr.list());
+        if (sourceMgr && req.method === 'POST' && p === '/api/sources/mode') {
+          const b = await readBody(req);
+          sourceMgr.setMode(String(b.path), String(b.mode));
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (sourceMgr && req.method === 'POST' && p === '/api/sources/copy') {
+          const b = await readBody(req);
+          return sendJSON(res, 200, await sourceMgr.copy(String(b.path)));
+        }
+        if (sourceMgr && req.method === 'POST' && p === '/api/sources/rescan') {
+          await sourceMgr.rescan();
           return sendJSON(res, 200, { ok: true });
         }
       }

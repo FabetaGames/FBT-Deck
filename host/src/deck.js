@@ -61,6 +61,14 @@ class Deck extends EventEmitter {
     this.log(`${plugins.length - 1} plugin(s), ${actions.size} ação(ões) encontrada(s)`);
   }
 
+  // Troca as pastas de plugins e já inicia os plugins que as teclas usam.
+  applyPluginDirs(dirs) {
+    this.pluginDirs = dirs;
+    this.reloadPlugins();
+    for (const p of this.usedPlugins()) this.ensurePlugin(p);
+    this.emit('layout', this.layout());
+  }
+
   save() {
     clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => this.flush(), 400);
@@ -112,9 +120,10 @@ class Deck extends EventEmitter {
     const st = act.states[s] || {};
     let title = k.title != null ? k.title : (rt.titles[s] != null ? rt.titles[s] : st.Title || '');
     if (act.uuid === `${BUILTIN}.page` && k.title == null) title = `Página ${(k.settings && k.settings.page) || 1}`;
+    const mine = (k.icons && k.icons[s]) || null; // ícone escolhido pelo usuário
     return {
       id,
-      image: rt.images[s] || this.defaultImage(act, s),
+      image: (k.lockIcon && mine) || rt.images[s] || mine || this.defaultImage(act, s),
       title,
       show: st.ShowTitle !== false,
       align: st.TitleAlignment || 'bottom',
@@ -167,6 +176,31 @@ class Deck extends EventEmitter {
         if (pr && pr.conn && this.isLive(page, id)) this._appear(k, id, true);
       }
     }
+    this.save();
+    this.emitKey(page, id);
+  }
+
+  // Ícone personalizado: state = número do estado ou 'all'; image = data URL, null (volta ao
+  // do plugin) ou undefined (não mexe, só muda o "manter meu ícone").
+  setIcon(id, state, image, lock, page = this.page) {
+    const k = this.keys(page)[id];
+    if (!k) throw new Error('tecla vazia');
+    const act = this.actions.get(k.action);
+    const n = act ? act.states.length : 1;
+    if (image !== undefined) {
+      if (image !== null) {
+        if (typeof image !== 'string' || !/^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/.test(image)) throw new Error('imagem inválida');
+        if (image.length > 1.5 * 1024 * 1024) throw new Error('imagem grande demais');
+      }
+      const icons = (k.icons || []).slice(0, n);
+      const targets = state === 'all' ? [...Array(n).keys()] : [Number(state)];
+      for (const i of targets) {
+        if (!Number.isInteger(i) || i < 0 || i >= n) throw new Error('estado inválido');
+        icons[i] = image || null;
+      }
+      k.icons = icons.some(Boolean) ? icons : undefined;
+    }
+    if (lock !== undefined) k.lockIcon = lock ? true : undefined;
     this.save();
     this.emitKey(page, id);
   }

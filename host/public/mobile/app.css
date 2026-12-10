@@ -27,3 +27,17 @@ html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 15px/
 #pager { display: inline-flex; align-items: center; gap: 4px; }
 #pager[hidden] { display: none !important; }
 #pg { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+
+#toast { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #1d2a44; color: #dfe8ff;
+  padding: 8px 14px; border-radius: 10px; font-size: 14px; z-index: 3; pointer-events: none; white-space: nowrap; }
+#sheet { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; z-index: 4; padding: 16px; touch-action: auto; user-select: text; }
+#sheet .card { background: #15161a; border: 1px solid #2a2c31; border-radius: 14px; padding: 16px 18px; max-width: 460px; width: 100%; max-height: 90vh; overflow: auto; }
+#sheet h2 { margin: 0 0 12px; font-size: 18px; }
+#sheet .big { width: 100%; padding: 12px; font-size: 16px; background: #3a7bfd; color: #fff; border: 0; border-radius: 10px; }
+#sheet .chk { display: flex; gap: 10px; align-items: center; margin: 14px 0 6px; }
+#sheet .chk input { width: 20px; height: 20px; }
+#sheet .muted { color: #9a9ca3; font-size: 13px; }
+#sheet ol { padding-left: 20px; margin: 6px 0; } #sheet li { margin: 4px 0; }
+#sheet .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+#sheet .row button { background: #222; color: #ddd; border: 0; border-radius: 8px; padding: 9px 14px; font: inherit; }
+#sheet .row button.primary { background: #3a7bfd; color: #fff; }
