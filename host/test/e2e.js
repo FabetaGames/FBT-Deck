@@ -7,7 +7,29 @@ const path = require('path');
 const { spawn } = require('child_process');
 const BASE = 'http://127.0.0.1:3900';
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbtdeck-test-'));
-const host = spawn(process.execPath, [path.join(__dirname, '..', 'host.js')], { env: { ...process.env, FBTDECK_DATA: dataDir }, stdio: 'inherit' });
+
+// Pastas falsas de "outros Stream Decks" para testar a busca e a cópia.
+const scanRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fbtdeck-scan-'));
+const elgatoDir = path.join(scanRoot, 'Elgato', 'StreamDeck', 'Plugins');
+const fake = path.join(elgatoDir, 'com.fake.vendor.sdPlugin');
+fs.mkdirSync(path.join(fake, 'bin'), { recursive: true });
+fs.writeFileSync(path.join(fake, 'manifest.json'), JSON.stringify({
+  Name: 'Plugin de outro Stream Deck', UUID: 'com.fake.vendor', Version: '1.0', CodePath: 'bin/p.js', SDKVersion: 2,
+  Actions: [{ UUID: 'com.fake.vendor.act', Name: 'Ação externa', States: [{}] }],
+}));
+fs.writeFileSync(path.join(fake, 'bin', 'p.js'), `
+const a = (n) => process.argv[process.argv.indexOf(n) + 1];
+const ws = new WebSocket('ws://127.0.0.1:' + a('-port'));
+ws.onopen = () => ws.send(JSON.stringify({ event: a('-registerEvent'), uuid: a('-pluginUUID') }));
+ws.onmessage = (e) => { const m = JSON.parse(e.data);
+  if (m.event === 'willAppear') ws.send(JSON.stringify({ event: 'setTitle', context: m.context, payload: { title: 'Externo:' + __dirname.includes('fbtdeck-scan') } })); };
+ws.onclose = () => process.exit(0);`);
+fs.mkdirSync(path.join(scanRoot, 'Ulanzi', 'UlanziStudio', 'Plugins', 'com.x.ulanziPlugin'), { recursive: true });
+fs.mkdirSync(path.join(scanRoot, 'node_modules', 'ignorar.sdPlugin'), { recursive: true }); // deve ser pulada
+
+const host = spawn(process.execPath, [path.join(__dirname, '..', 'host.js')], {
+  env: { ...process.env, FBTDECK_DATA: dataDir, FBTDECK_SCAN_ROOTS: scanRoot }, stdio: 'inherit',
+});
 let cfg;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const post = (p, b) => fetch(BASE + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
@@ -170,13 +192,86 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   });
   ok(evilWs !== 101, 'WebSocket aberto por outro site sem token é recusado');
 
+  // ---------- plugins de outros Stream Decks ----------
+  const getJ = async (p) => (await fetch(BASE + p)).json();
+  let src = await getJ('/api/sources');
+  for (let i = 0; i < 20 && src.scanning; i++) { await sleep(250); src = await getJ('/api/sources'); }
+  const el = src.items.find((i) => i.vendor === 'Elgato Stream Deck');
+  const ul = src.items.find((i) => i.vendor === 'Ulanzi Studio');
+  ok(el && el.sd === 1 && el.mode === 'use', 'acha a pasta da Elgato e passa a usar direto');
+  ok(ul && ul.ulanzi === 1 && ul.sd === 0, 'acha a pasta da Ulanzi (formato próprio contado à parte)');
+  ok(!src.items.some((i) => /node_modules/.test(i.path)), 'pula pastas irrelevantes (node_modules)');
+  const hasAct = async () => (await getJ('/api/state')).plugins.some((p) => p.actions.some((a) => a.uuid === 'com.fake.vendor.act'));
+  ok(await hasAct(), 'ação do plugin externo aparece na lista');
+
+  ws.send(JSON.stringify({ type: 'page', page: 0 }));
+  await sleep(300);
+  ok((await post('/api/key', { id: '2,1', action: 'com.fake.vendor.act' })).ok, 'tecla com ação do plugin externo');
+  await sleep(1200);
+  ok(keys['2,1'].title === 'Externo:true', 'plugin roda direto da pasta do outro software');
+
+  ok((await post('/api/sources/mode', { path: el.path, mode: 'ignore' })).ok, 'marca a pasta como "ignorar"');
+  await sleep(300);
+  ok(!(await hasAct()), 'ação some ao ignorar a pasta');
+
+  const cp = await (await post('/api/sources/copy', { path: el.path })).json();
+  ok(cp.copied === 1 && fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.vendor.sdPlugin', 'manifest.json')), 'copia o plugin para a pasta do FBT Deck');
+  ok(await hasAct(), 'ação volta, agora lida da pasta do FBT Deck');
+  src = await getJ('/api/sources');
+  ok(src.items.find((i) => i.path === el.path).mode === 'ignore', 'pasta original fica ignorada depois de copiar');
+  ok(Array.isArray(src.running), 'informa softwares de Stream Deck abertos');
+
+  // ---------- ícones personalizados ----------
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  ok((await post('/api/icon', { id: '0,0', state: 0, image: PNG })).ok, 'define ícone próprio no contador');
+  await sleep(200);
+  ok(keys['0,0'].image !== PNG, 'sem "manter", a imagem do plugin continua valendo');
+  ok((await post('/api/icon', { id: '0,0', state: 0, lock: true })).ok, 'liga "manter meu ícone"');
+  await sleep(200);
+  ok(keys['0,0'].image === PNG, 'com "manter", o celular mostra o meu ícone');
+  ws.send(JSON.stringify({ type: 'press', id: '0,0' }));
+  ws.send(JSON.stringify({ type: 'release', id: '0,0' }));
+  await sleep(300);
+  ok(keys['0,0'].image === PNG, 'meu ícone continua depois do plugin redesenhar');
+  await post('/api/icon', { id: '0,0', state: 0, lock: false });
+  await post('/api/icon', { id: '0,0', state: 0, image: null });
+  await sleep(200);
+  ok(/data:image\/svg/.test(keys['0,0'].image), 'restaurar volta à imagem do plugin');
+  const SVG = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64');
+  const togState = keys['1,0'].title === 'ON' ? 1 : 0;
+  ok((await post('/api/icon', { id: '1,0', state: togState, image: SVG })).ok, 'ícone para um estado do liga/desliga');
+  await sleep(200);
+  ok(keys['1,0'].image === SVG, 'ícone do estado atual aparece');
+  ws.send(JSON.stringify({ type: 'press', id: '1,0' }));
+  ws.send(JSON.stringify({ type: 'release', id: '1,0' }));
+  await sleep(300);
+  ok(keys['1,0'].image !== SVG && /toggle-/.test(keys['1,0'].image), 'outro estado mantém o ícone do plugin');
+  ok((await post('/api/icon', { id: '1,0', state: 0, image: 'javascript:alert(1)' })).status === 400, 'recusa imagem inválida');
+
+  // ---------- título e fundo ----------
+  ok((await post('/api/title', { id: '0,0', title: 'Cena Cam' })).ok, 'escreve um título próprio');
+  ok((await post('/api/style', { id: '0,0', align: 'top', size: 18, color: '#ffcc00', bg: '#123456' })).ok, 'muda posição, tamanho, cor e fundo');
+  await sleep(200);
+  const v = keys['0,0'];
+  ok(v.title === 'Cena Cam' && v.align === 'top' && v.size === 18 && v.color === '#ffcc00' && v.bg === '#123456', 'celular recebe título e aparência novos');
+  ok((await post('/api/style', { id: '0,0', show: false })).ok && (await sleep(150), keys['0,0'].show === false), 'esconde o título');
+  ok((await post('/api/style', { id: '0,0', hideImage: true })).ok && (await sleep(150), keys['0,0'].image === null), 'esconde o ícone (só a cor)');
+  ok((await post('/api/style', { id: '0,0', align: 'lado' })).status === 400, 'recusa posição inválida');
+  ok((await post('/api/style', { id: '0,0', bg: 'red; x' })).status === 400, 'recusa cor inválida');
+  await post('/api/style', { id: '0,0', align: null, size: null, color: null, bg: null, show: null, hideImage: null });
+  await post('/api/title', { id: '0,0', title: '' });
+  await sleep(200);
+  ok(keys['0,0'].title === 'Contador' && keys['0,0'].align === 'bottom' && !keys['0,0'].bg && keys['0,0'].image, '"Padrão" volta tudo ao do plugin');
+
   ws.close();
+
   // ---------- desligamento pedido pelo app da bandeja ----------
   ok((await post('/api/shutdown', {})).ok, 'aceita pedido de desligamento');
   const exited = await new Promise((resolve) => { host.once('exit', () => resolve(true)); setTimeout(() => resolve(false), 5000); });
   ok(exited, 'host encerra sozinho após /api/shutdown');
   const prof = JSON.parse(fs.readFileSync(path.join(dataDir, 'profile.json'), 'utf8'));
   ok(prof.pages.length === 2 && prof.pages[0].keys['0,0'], 'perfil salvo antes de sair');
+  ok(prof.pages[0].keys['1,0'].icons && prof.pages[0].keys['1,0'].icons[togState] === SVG, 'ícones ficam salvos no perfil');
 
   console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo');
   finish(fails ? 1 : 0);

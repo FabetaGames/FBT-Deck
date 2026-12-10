@@ -107,6 +107,7 @@ function assetUrl(src) {
 function paint(el, k) {
   el._view = k;
   el.classList.toggle('empty', !!(k.empty || k.missing));
+  el.style.backgroundColor = k.bg || '';
   const img = el.firstChild;
   const src = assetUrl(k.image) || '';
   if (img.getAttribute('src') !== src) { if (src) img.src = src; else img.removeAttribute('src'); }
@@ -166,20 +167,72 @@ $('prev').onclick = () => send({ type: 'page', page: (layout.page - 1 + layout.p
 $('next').onclick = () => send({ type: 'page', page: (layout.page + 1) % layout.pages });
 
 // ---------- dentro do app Android ----------
-if (window.FBTDeckApp) {
+const inApp = !!window.FBTDeckApp;
+if (inApp) {
   $('fs').hidden = true; // o app já é tela cheia
   $('switchPc').hidden = false;
   $('switchPc').onclick = () => window.FBTDeckApp.openLauncher();
 }
 
-// ---------- tela cheia e tela sempre ligada ----------
-$('fs').onclick = async () => {
+// ---------- tela cheia (navegador do celular) ----------
+const AUTO_FS_KEY = 'fbtdeck-autofs';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !inApp;
+const isIOS = /iP(hone|od|ad)/.test(navigator.platform) || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+let autoFs = store.get(AUTO_FS_KEY, '1') === '1';
+
+async function enterFs() {
+  const el = document.documentElement;
   try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
   } catch {}
   keepAwake();
+}
+async function exitFs() {
+  try { if (document.exitFullscreen) await document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); } catch {}
+}
+
+function toast(text, ms = 3000) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), ms);
+}
+
+if (!canFs) $('fs').hidden = true;
+$('fs').onclick = () => (fsElement() ? exitFs() : enterFs());
+
+// Tela cheia automática: o navegador só permite entrar em tela cheia a partir de um toque.
+document.addEventListener('pointerdown', () => {
+  if (canFs && autoFs && !fsElement() && $('sheet').hidden && $('pair').hidden) enterFs();
+}, true);
+if (canFs && autoFs && !fsElement()) setTimeout(() => toast('Toque na tela para entrar em tela cheia'), 800);
+
+// Painel de opções
+$('opts').hidden = inApp;
+$('opts').onclick = () => {
+  $('fsOpts').hidden = !canFs;
+  $('iosTip').hidden = !(isIOS && !standalone);
+  $('autoFs').checked = autoFs;
+  $('sheet').hidden = false;
 };
+$('fsNow').onclick = () => { $('sheet').hidden = true; enterFs(); };
+$('autoFs').onchange = () => { autoFs = $('autoFs').checked; store.set(AUTO_FS_KEY, autoFs ? '1' : '0'); };
+$('sheetClose').onclick = () => ($('sheet').hidden = true);
+$('sheetRepair').onclick = () => { $('sheet').hidden = true; $('repair').onclick(); };
+if (isIOS && !standalone && !store.get('fbtdeck-iostip', '')) {
+  store.set('fbtdeck-iostip', '1');
+  setTimeout(() => $('opts').onclick(), 1200); // mostra a dica uma vez no iPhone
+}
+
+// ---------- tela sempre ligada ----------
 let wakeLock = null;
 async function keepAwake() {
   try { if (!wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => (wakeLock = null); } } catch {}
