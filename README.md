@@ -59,6 +59,15 @@ Na configuração, selecione a tecla e, em **Ícone**:
 
 Ações com 2 estados (liga/desliga) podem ter um ícone para cada estado. Se o plugin troca a imagem sozinho (um relógio, por exemplo), marque **Manter meu ícone** para o seu ícone ficar fixo. O botão **Restaurar** volta ao ícone do plugin.
 
+### Arrastar e soltar
+
+Na configuração:
+
+- **Ação → botão:** arraste uma ação da lista da direita para o botão desejado. Se o botão já tiver uma ação, o FBT Deck pede confirmação antes de substituir.
+- **Botão → outro botão:** move o botão. Se o lugar estiver ocupado, os dois trocam de posição. Título, ícone, cores e configurações vão junto.
+- **Botão → aba de outra página:** leva o botão para a mesma posição na outra página.
+- **Imagem → botão:** vira o ícone do botão.
+
 ### Título, fundo e apagar botões
 
 - **Título:** escreva o texto que quiser (Enter salva, Shift+Enter quebra a linha) ou clique em **Usar o do plugin**. Também dá para esconder o título, escolher a posição (**Em cima**, **No meio** ou **Embaixo**), o tamanho e a cor. **Padrão** volta tudo ao que o plugin define.

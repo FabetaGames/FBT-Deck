@@ -165,6 +165,12 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
           deck.applyPluginDirs(deck.pluginDirs);
           return sendJSON(res, 200, { ok: true });
         }
+        if (req.method === 'POST' && p === '/api/move') {
+          const b = await readBody(req);
+          const toPage = b.toPage == null ? deck.page : Number(b.toPage);
+          deck.moveKey(String(b.from), String(b.to), toPage);
+          return sendJSON(res, 200, { ok: true });
+        }
         if (req.method === 'POST' && p === '/api/style') {
           const b = await readBody(req);
           const { id, ...patch } = b;

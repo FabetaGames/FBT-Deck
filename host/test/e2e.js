@@ -263,6 +263,26 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   await sleep(200);
   ok(keys['0,0'].title === 'Contador' && keys['0,0'].align === 'bottom' && !keys['0,0'].bg && keys['0,0'].image, '"Padrão" volta tudo ao do plugin');
 
+  // ---------- mover botões (arrastar na configuração) ----------
+  ok((await post('/api/move', { from: '0,0', to: '3,1' })).ok, 'move o contador para um lugar vazio');
+  await sleep(500);
+  ok(keys['0,0'].empty && /data:image\/svg/.test(keys['3,1'].image || ''), 'celular vê o contador na posição nova');
+  const cntBefore = decodeURIComponent(keys['3,1'].image).match(/>(\d+)</)[1];
+  ws.send(JSON.stringify({ type: 'press', id: '3,1' }));
+  ws.send(JSON.stringify({ type: 'release', id: '3,1' }));
+  await sleep(300);
+  ok(decodeURIComponent(keys['3,1'].image).match(/>(\d+)</)[1] !== cntBefore, 'contador continua funcionando depois de mover');
+  const togTitle = keys['1,0'].title;
+  ok((await post('/api/move', { from: '1,0', to: '2,1' })).ok, 'arrasta um botão sobre outro');
+  await sleep(500);
+  ok(keys['2,1'].title === togTitle && String(keys['1,0'].title).startsWith('Externo:'), 'os dois trocam de lugar');
+  ok((await post('/api/move', { from: '2,1', to: '2,1', toPage: 1 })).ok, 'leva um botão para a página 2');
+  await sleep(300);
+  ok(keys['2,1'].empty, 'botão sai da página atual');
+  const prof2 = await (await fetch(BASE + '/api/state')).json();
+  ok(!prof2.profileKeys['2,1'], 'e não está mais na página 1');
+  ok((await post('/api/move', { from: '9,9', to: '0,0' })).status === 400, 'recusa mover botão que não existe');
+
   ws.close();
 
   // ---------- desligamento pedido pelo app da bandeja ----------
@@ -270,8 +290,8 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   const exited = await new Promise((resolve) => { host.once('exit', () => resolve(true)); setTimeout(() => resolve(false), 5000); });
   ok(exited, 'host encerra sozinho após /api/shutdown');
   const prof = JSON.parse(fs.readFileSync(path.join(dataDir, 'profile.json'), 'utf8'));
-  ok(prof.pages.length === 2 && prof.pages[0].keys['0,0'], 'perfil salvo antes de sair');
-  ok(prof.pages[0].keys['1,0'].icons && prof.pages[0].keys['1,0'].icons[togState] === SVG, 'ícones ficam salvos no perfil');
+  ok(prof.pages.length === 2 && prof.pages[0].keys['3,1'] && !prof.pages[0].keys['0,0'], 'perfil salvo antes de sair (com o botão movido)');
+  ok(prof.pages[1].keys['2,1'] && prof.pages[1].keys['2,1'].icons && prof.pages[1].keys['2,1'].icons[togState] === SVG, 'ícones vão junto quando o botão muda de página');
 
   console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo');
   finish(fails ? 1 : 0);

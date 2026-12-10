@@ -33,6 +33,16 @@ function renderPages() {
     b.textContent = `Página ${i + 1}`;
     if (i === page) b.className = 'cur';
     b.onclick = act(async () => { await api('/api/page', { page: i }); selected = null; await load(); });
+    if (i !== page) {
+      // Soltar um botão na aba de outra página leva o botão para lá (mesma posição).
+      dropTarget(b, null, {
+        key: act(async (from) => {
+          await api('/api/move', { from, to: from, toPage: i });
+          selected = null;
+          await load();
+        }),
+      });
+    }
     box.appendChild(b);
   }
   const add = document.createElement('button');
@@ -62,10 +72,31 @@ function renderGrid(layout) {
     b.className = 'key';
     b.innerHTML = '<img alt=""><span></span>';
     b.onclick = () => { selected = k.id; renderSelection(); };
+    // Botões com ação podem ser arrastados para outra posição ou para a aba de outra página.
+    b.draggable = !!state.profileKeys[k.id];
+    b.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData(T_KEY, k.id);
+      e.dataTransfer.effectAllowed = 'move';
+      b.classList.add('dragging');
+    });
+    b.addEventListener('dragend', () => b.classList.remove('dragging'));
     dropTarget(b, (file) => {
       if (!state.profileKeys[k.id]) return alert('Escolha uma ação para essa tecla antes de trocar o ícone.');
       selected = k.id;
       setIconFromFile(file, 'all', k.id);
+    }, {
+      action: act(async (uuid) => {
+        if (state.profileKeys[k.id] && !confirm('Este botão já tem uma ação. Substituir? (o título, o ícone e as configurações atuais serão perdidos)')) return;
+        await api('/api/key', { id: k.id, action: uuid });
+        selected = k.id;
+        await load();
+      }),
+      key: act(async (from) => {
+        if (from === k.id) return;
+        await api('/api/move', { from, to: k.id });
+        selected = k.id;
+        await load();
+      }),
     });
     keyEls.set(k.id, b);
     paint(k);
@@ -103,6 +134,9 @@ function renderActions() {
       b.innerHTML = '<img alt=""><span></span>';
       if (a.icon) b.firstChild.src = a.icon; else b.firstChild.style.visibility = 'hidden';
       b.lastChild.textContent = a.name;
+      b.draggable = true;
+      b.title = 'Arraste para um botão (ou selecione o botão e clique aqui)';
+      b.addEventListener('dragstart', (e) => { e.dataTransfer.setData(T_ACTION, a.uuid); e.dataTransfer.effectAllowed = 'copy'; });
       b.onclick = act(async () => {
         if (!selected) return alert('Selecione uma tecla primeiro.');
         await api('/api/key', { id: selected, action: a.uuid });
@@ -116,7 +150,8 @@ function renderActions() {
 function renderSelection() {
   for (const [id, b] of keyEls) b.classList.toggle('sel', id === selected);
   const pk = selected && state.profileKeys[selected];
-  $('selTitle').textContent = selected ? `Tecla ${selected.replace(',', ' · ')}${pk ? '' : ' (vazia)'}` : 'Nenhuma tecla selecionada';
+  $('selTitle').textContent = !selected ? 'Clique num botão para editar' :
+    pk ? `Botão ${selected.replace(',', ' · ')}` : `Botão ${selected.replace(',', ' · ')} (vazio): arraste uma ação da lista para cá`;
   $('keyTools').hidden = !pk;
   renderStyle(pk);
   // Property Inspector: só recarrega o iframe quando a tecla/ação mudou.
@@ -228,14 +263,26 @@ async function setIconFromFile(file, stateIdx, id = selected) {
   try { await sendIcon(stateIdx, await fileToIcon(file), id); } catch (e) { alert(e.message); }
 }
 
-function dropTarget(el, onFile) {
-  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drop'); });
+// Arrastar e soltar. Tipos: arquivo de imagem, ação da lista (T_ACTION) e botão da grade (T_KEY).
+const T_ACTION = 'application/x-fbt-action';
+const T_KEY = 'application/x-fbt-key';
+function dropTarget(el, onFile, handlers = {}) {
+  const accepts = (dt) => [...dt.types].some((t) => t === 'Files' || (t === T_ACTION && handlers.action) || (t === T_KEY && handlers.key));
+  el.addEventListener('dragover', (e) => {
+    if (!accepts(e.dataTransfer)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes(T_ACTION) ? 'copy' : 'move';
+    el.classList.add('drop');
+  });
   el.addEventListener('dragleave', () => el.classList.remove('drop'));
   el.addEventListener('drop', (e) => {
     e.preventDefault();
     el.classList.remove('drop');
-    const f = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) onFile(f);
+    const dt = e.dataTransfer;
+    if (handlers.action && dt.getData(T_ACTION)) return handlers.action(dt.getData(T_ACTION));
+    if (handlers.key && dt.getData(T_KEY)) return handlers.key(dt.getData(T_KEY));
+    const f = dt.files && dt.files[0];
+    if (f && onFile) onFile(f);
   });
 }
 
