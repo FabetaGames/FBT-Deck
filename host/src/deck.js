@@ -121,14 +121,16 @@ class Deck extends EventEmitter {
     let title = k.title != null ? k.title : (rt.titles[s] != null ? rt.titles[s] : st.Title || '');
     if (act.uuid === `${BUILTIN}.page` && k.title == null) title = `Página ${(k.settings && k.settings.page) || 1}`;
     const mine = (k.icons && k.icons[s]) || null; // ícone escolhido pelo usuário
+    const ks = k.style || {};                      // aparência escolhida pelo usuário
     return {
       id,
-      image: (k.lockIcon && mine) || rt.images[s] || mine || this.defaultImage(act, s),
+      image: ks.hideImage ? null : (k.lockIcon && mine) || rt.images[s] || mine || this.defaultImage(act, s),
       title,
-      show: st.ShowTitle !== false,
-      align: st.TitleAlignment || 'bottom',
-      size: Number(st.FontSize) || 0,
-      color: st.TitleColor || '#ffffff',
+      show: ks.show != null ? ks.show : st.ShowTitle !== false,
+      align: ks.align || st.TitleAlignment || 'bottom',
+      size: ks.size || Number(st.FontSize) || 0,
+      color: ks.color || st.TitleColor || '#ffffff',
+      bg: ks.bg || null,
       pi: !!this.piPath(act),
     };
   }
@@ -201,6 +203,31 @@ class Deck extends EventEmitter {
       k.icons = icons.some(Boolean) ? icons : undefined;
     }
     if (lock !== undefined) k.lockIcon = lock ? true : undefined;
+    this.save();
+    this.emitKey(page, id);
+  }
+
+  // Aparência da tecla: título (mostrar, posição, tamanho, cor) e fundo (cor, esconder ícone).
+  // Campos com null voltam ao padrão do plugin; campos ausentes não mudam.
+  setStyle(id, patch, page = this.page) {
+    const k = this.keys(page)[id];
+    if (!k) throw new Error('tecla vazia');
+    const st = { ...(k.style || {}) };
+    const color = (v) => { if (!/^#[0-9a-f]{6}$/i.test(v)) throw new Error('cor inválida'); return v; };
+    const rules = {
+      show: (v) => !!v,
+      align: (v) => { if (!['top', 'middle', 'bottom'].includes(v)) throw new Error('posição inválida'); return v; },
+      size: (v) => { v = Math.round(Number(v)); if (!(v >= 6 && v <= 40)) throw new Error('tamanho inválido'); return v; },
+      color, bg: color,
+      hideImage: (v) => !!v,
+    };
+    for (const [f, rule] of Object.entries(rules)) {
+      if (!(f in patch)) continue;
+      if (patch[f] === null) delete st[f];
+      else st[f] = rule(patch[f]);
+    }
+    if (st.hideImage === false) delete st.hideImage;
+    k.style = Object.keys(st).length ? st : undefined;
     this.save();
     this.emitKey(page, id);
   }

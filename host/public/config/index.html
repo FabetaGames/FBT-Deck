@@ -39,6 +39,18 @@
   #pi.on { height:220px; border:1px solid var(--line); }
   .sub { font-size:12px; color:var(--muted); margin:2px 0 6px; }
   .key.drop { border-color:#f7821b; }
+  .key span.top { top:5px; bottom:auto; } .key span.middle { top:50%; bottom:auto; transform:translateY(-50%); }
+  .key span { white-space:pre-line; line-height:1.1; font-weight:600; }
+  .box, #iconBox { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:12px; }
+  .box textarea { width:100%; resize:vertical; font:inherit; color:var(--text); background:#101114; border:1px solid var(--line); border-radius:8px; padding:6px 9px; margin-bottom:8px; }
+  .box .row { flex-wrap:wrap; margin-bottom:8px; }
+  .box input[type=color] { width:38px; height:32px; padding:2px; }
+  .seg { display:flex; margin:8px 0; }
+  .seg button { flex:1; border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { border-color:#7a2a2a; color:#ff9b9b; } button.danger:hover { background:#3a1616; }
+  kbd { font:11px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:1px 5px; }
+  .key:focus-visible { outline:2px solid var(--accent); }
   /* ícones */
   #iconBox { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:12px; }
   .slots { display:flex; gap:12px; margin-bottom:8px; }
@@ -92,8 +104,15 @@
   <aside>
     <h2 id="selTitle">Nenhuma tecla selecionada</h2>
     <div id="keyTools" hidden>
-      <div class="row"><input id="title" placeholder="Título (vazio = do plugin)" style="flex:1"><button id="saveTitle">OK</button></div>
-      <div class="row"><button id="clear">Limpar tecla</button></div>
+      <div class="box">
+        <div class="sub" style="margin-top:0">Título</div>
+        <textarea id="title" rows="2" placeholder="Escreva o texto do botão"></textarea>
+        <div class="row"><button id="saveTitle" class="primary">Salvar texto</button><button id="pluginTitle" title="Volta ao texto que o plugin escreve">Usar o do plugin</button></div>
+        <label class="chk"><input type="checkbox" id="showTitle"> Mostrar o título</label>
+        <div class="seg" id="alignSeg"><button data-a="top">Em cima</button><button data-a="middle">No meio</button><button data-a="bottom">Embaixo</button></div>
+        <div class="row">Tamanho <input type="number" id="titleSize" min="6" max="40"> Cor <input type="color" id="titleColor">
+          <button id="titleReset" title="Volta posição, tamanho e cor ao padrão do plugin">Padrão</button></div>
+      </div>
       <div id="iconBox">
         <div class="sub" style="margin-top:0">Ícone (clique no quadrado para escolher uma imagem)</div>
         <div class="slots" id="slots"></div>
@@ -106,6 +125,12 @@
         <label class="chk"><input type="checkbox" id="lockIcon"> Manter meu ícone mesmo quando o plugin trocar a imagem</label>
         <input type="file" id="iconFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
       </div>
+      <div class="box">
+        <div class="sub" style="margin-top:0">Fundo</div>
+        <div class="row">Cor de fundo <input type="color" id="bgColor" value="#1d1e22"><button id="bgReset">Sem cor</button></div>
+        <label class="chk"><input type="checkbox" id="hideImage"> Esconder o ícone (fica só a cor e o título)</label>
+      </div>
+      <div class="row"><button id="clear" class="danger">Apagar botão</button><span class="muted" style="font-size:12px">ou aperte <kbd>Delete</kbd></span></div>
       <div class="sub" id="piLabel" hidden>Configurações da ação</div>
       <iframe id="pi" title="Property Inspector"></iframe>
       <div class="sub">Trocar ação:</div>

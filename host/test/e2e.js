@@ -248,6 +248,21 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   ok(keys['1,0'].image !== SVG && /toggle-/.test(keys['1,0'].image), 'outro estado mantém o ícone do plugin');
   ok((await post('/api/icon', { id: '1,0', state: 0, image: 'javascript:alert(1)' })).status === 400, 'recusa imagem inválida');
 
+  // ---------- título e fundo ----------
+  ok((await post('/api/title', { id: '0,0', title: 'Cena Cam' })).ok, 'escreve um título próprio');
+  ok((await post('/api/style', { id: '0,0', align: 'top', size: 18, color: '#ffcc00', bg: '#123456' })).ok, 'muda posição, tamanho, cor e fundo');
+  await sleep(200);
+  const v = keys['0,0'];
+  ok(v.title === 'Cena Cam' && v.align === 'top' && v.size === 18 && v.color === '#ffcc00' && v.bg === '#123456', 'celular recebe título e aparência novos');
+  ok((await post('/api/style', { id: '0,0', show: false })).ok && (await sleep(150), keys['0,0'].show === false), 'esconde o título');
+  ok((await post('/api/style', { id: '0,0', hideImage: true })).ok && (await sleep(150), keys['0,0'].image === null), 'esconde o ícone (só a cor)');
+  ok((await post('/api/style', { id: '0,0', align: 'lado' })).status === 400, 'recusa posição inválida');
+  ok((await post('/api/style', { id: '0,0', bg: 'red; x' })).status === 400, 'recusa cor inválida');
+  await post('/api/style', { id: '0,0', align: null, size: null, color: null, bg: null, show: null, hideImage: null });
+  await post('/api/title', { id: '0,0', title: '' });
+  await sleep(200);
+  ok(keys['0,0'].title === 'Contador' && keys['0,0'].align === 'bottom' && !keys['0,0'].bg && keys['0,0'].image, '"Padrão" volta tudo ao do plugin');
+
   ws.close();
 
   // ---------- desligamento pedido pelo app da bandeja ----------

@@ -107,6 +107,7 @@ function assetUrl(src) {
 function paint(el, k) {
   el._view = k;
   el.classList.toggle('empty', !!(k.empty || k.missing));
+  el.style.backgroundColor = k.bg || '';
   const img = el.firstChild;
   const src = assetUrl(k.image) || '';
   if (img.getAttribute('src') !== src) { if (src) img.src = src; else img.removeAttribute('src'); }

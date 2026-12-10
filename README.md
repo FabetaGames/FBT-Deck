@@ -59,6 +59,12 @@ Na configuração, selecione a tecla e, em **Ícone**:
 
 Ações com 2 estados (liga/desliga) podem ter um ícone para cada estado. Se o plugin troca a imagem sozinho (um relógio, por exemplo), marque **Manter meu ícone** para o seu ícone ficar fixo. O botão **Restaurar** volta ao ícone do plugin.
 
+### Título, fundo e apagar botões
+
+- **Título:** escreva o texto que quiser (Enter salva, Shift+Enter quebra a linha) ou clique em **Usar o do plugin**. Também dá para esconder o título, escolher a posição (**Em cima**, **No meio** ou **Embaixo**), o tamanho e a cor. **Padrão** volta tudo ao que o plugin define.
+- **Fundo:** escolha uma cor de fundo. Marque **Esconder o ícone** para o botão ficar só com a cor e o texto.
+- **Apagar um botão:** selecione o botão e aperte **Delete** (ou clique em **Apagar botão**). O FBT Deck pede confirmação antes de apagar.
+
 | Tipo de plugin | Como roda |
 |---|---|
 | Node.js (SDK v2) | Com o Node embutido |

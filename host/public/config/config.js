@@ -80,7 +80,12 @@ function paint(k) {
   b.classList.toggle('sel', k.id === selected);
   const img = b.firstChild;
   if (k.image) { img.src = k.image; img.hidden = false; } else img.hidden = true;
-  b.lastChild.textContent = k.show === false ? '' : (k.title || (k.missing ? 'ação ausente' : ''));
+  b.style.backgroundColor = k.bg || '';
+  const t = b.lastChild;
+  t.textContent = k.show === false ? '' : (k.title || (k.missing ? 'ação ausente' : ''));
+  t.className = k.align || 'bottom';
+  t.style.color = k.color || '';
+  t.style.fontSize = k.size ? Math.round(k.size * 84 / 84) + 'px' : '';
 }
 
 function renderActions() {
@@ -113,7 +118,7 @@ function renderSelection() {
   const pk = selected && state.profileKeys[selected];
   $('selTitle').textContent = selected ? `Tecla ${selected.replace(',', ' · ')}${pk ? '' : ' (vazia)'}` : 'Nenhuma tecla selecionada';
   $('keyTools').hidden = !pk;
-  $('title').value = pk && pk.title ? pk.title : '';
+  renderStyle(pk);
   // Property Inspector: só recarrega o iframe quando a tecla/ação mudou.
   const url = pk && pk.pi ? pk.pi : null;
   if (url !== piUrl) {
@@ -301,8 +306,62 @@ $('rescan').onclick = act(async () => {
   await loadSources();
 });
 
-$('saveTitle').onclick = act(async () => { await api('/api/title', { id: selected, title: $('title').value }); await load(); });
-$('clear').onclick = act(async () => { await api('/api/key', { id: selected, action: null }); await load(); });
+// ---------------- título e fundo ----------------
+function renderStyle(pk) {
+  if (!pk) return;
+  const view = state.layout.keys.find((k) => k.id === selected) || {};
+  const st = pk.style || {};
+  // Mostra o texto atual (o do usuário ou o do plugin) para editar à vontade.
+  if (document.activeElement !== $('title')) $('title').value = pk.title != null ? pk.title : (view.title || '');
+  $('title').placeholder = 'Escreva o texto do botão';
+  $('pluginTitle').disabled = pk.title == null;
+  $('showTitle').checked = view.show !== false;
+  for (const b of $('alignSeg').children) b.classList.toggle('on', b.dataset.a === (view.align || 'bottom'));
+  $('titleSize').value = view.size || 12;
+  $('titleColor').value = /^#[0-9a-f]{6}$/i.test(view.color || '') ? view.color : '#ffffff';
+  $('bgColor').value = st.bg || '#1d1e22';
+  $('bgReset').disabled = !st.bg;
+  $('hideImage').checked = !!st.hideImage;
+}
+const style = (patch) => act(async () => { await api('/api/style', { id: selected, ...patch }); await load(); })();
+
+$('saveTitle').onclick = act(async () => {
+  // Texto vazio = botão sem título (diferente de "usar o do plugin").
+  const text = $('title').value;
+  if (text.trim() === '') { await api('/api/style', { id: selected, show: false }); }
+  else { await api('/api/title', { id: selected, title: text }); await api('/api/style', { id: selected, show: true }); }
+  $('title').blur();
+  await load();
+});
+$('title').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('saveTitle').click(); } });
+$('pluginTitle').onclick = act(async () => { await api('/api/title', { id: selected, title: '' }); await load(); });
+$('showTitle').onchange = () => style({ show: $('showTitle').checked });
+for (const b of $('alignSeg').children) b.onclick = () => style({ align: b.dataset.a });
+$('titleSize').onchange = () => style({ size: Number($('titleSize').value) });
+$('titleColor').onchange = () => style({ color: $('titleColor').value });
+$('titleReset').onclick = () => style({ align: null, size: null, color: null, show: null });
+$('bgColor').onchange = () => style({ bg: $('bgColor').value });
+$('bgReset').onclick = () => style({ bg: null });
+$('hideImage').onchange = () => style({ hideImage: $('hideImage').checked });
+
+// ---------------- apagar botão (botão ou tecla Delete) ----------------
+async function deleteSelected() {
+  const pk = selected && state.profileKeys[selected];
+  if (!pk) return;
+  const view = state.layout.keys.find((k) => k.id === selected) || {};
+  const name = (pk.title || view.title || '').replace(/\s+/g, ' ').trim();
+  if (!confirm(`Apagar o botão${name ? ` "${name}"` : ''}?\n\nA ação, o ícone e as configurações dele serão removidos.`)) return;
+  await api('/api/key', { id: selected, action: null });
+  await load();
+}
+$('clear').onclick = act(deleteSelected);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Delete') return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; // apagando texto, não o botão
+  e.preventDefault();
+  act(deleteSelected)();
+});
 $('applyGrid').onclick = act(async () => { await api('/api/grid', { cols: +$('cols').value, rows: +$('rows').value }); selected = null; await load(); });
 $('openPlugins').onclick = act(() => api('/api/open-plugins', {}));
 $('reload').onclick = act(async () => { await api('/api/reload', {}); await load(); });

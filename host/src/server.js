@@ -126,7 +126,7 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
             profileKeys: Object.fromEntries(Object.entries(deck.keys()).map(([id, k]) => [id, {
               action: k.action, title: k.title,
               states: (deck.actions.get(k.action) || { states: [{}] }).states.length,
-              icons: k.icons || [], lockIcon: !!k.lockIcon,
+              icons: k.icons || [], lockIcon: !!k.lockIcon, style: k.style || {},
               pi: deck.piContext(id) ? `http://127.0.0.1:${cfg.pluginPort}/pi/${k.context}` : null,
             }])),
           });
@@ -163,6 +163,12 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
         }
         if (req.method === 'POST' && p === '/api/reload') {
           deck.applyPluginDirs(deck.pluginDirs);
+          return sendJSON(res, 200, { ok: true });
+        }
+        if (req.method === 'POST' && p === '/api/style') {
+          const b = await readBody(req);
+          const { id, ...patch } = b;
+          deck.setStyle(String(id), patch);
           return sendJSON(res, 200, { ok: true });
         }
         if (req.method === 'POST' && p === '/api/icon') {
