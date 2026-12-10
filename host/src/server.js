@@ -190,7 +190,13 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
         }
         if (sourceMgr && req.method === 'POST' && p === '/api/sources/copy') {
           const b = await readBody(req);
+          if (b.plugin) return sendJSON(res, 200, await sourceMgr.copyOne(String(b.path), String(b.plugin)));
           return sendJSON(res, 200, await sourceMgr.copy(String(b.path)));
+        }
+        if (sourceMgr && req.method === 'GET' && p === '/api/myplugins') return sendJSON(res, 200, sourceMgr.mine());
+        if (sourceMgr && req.method === 'POST' && p === '/api/myplugins/delete') {
+          const b = await readBody(req);
+          return sendJSON(res, 200, await sourceMgr.remove(String(b.folder)));
         }
         if (sourceMgr && req.method === 'POST' && p === '/api/sources/rescan') {
           await sourceMgr.rescan();
@@ -238,6 +244,11 @@ function startPluginServer(deck, cfg, log) {
   let stopping = false;
   const pendingHtml = new Map(); // regId -> mensagem de load
 
+  deck.on('html-unload', ({ plugin }) => {
+    for (const [id, m] of pendingHtml) if (m.plugin === plugin.uuid) pendingHtml.delete(id);
+    if (runner) runner.send({ type: 'unload', plugin: plugin.uuid });
+  });
+
   deck.on('html-load', ({ regId, plugin }) => {
     for (const [id, m] of pendingHtml) if (m.plugin === plugin.uuid) pendingHtml.delete(id);
     const msg = { type: 'load', regId, plugin: plugin.uuid, src: `/html/${regId}` };
@@ -264,7 +275,16 @@ function startPluginServer(deck, cfg, log) {
     const debug = process.env.FBTDECK_BROWSER_LOG === '1';
     browser = spawn(exe, args, { stdio: debug ? ['ignore', 'pipe', 'pipe'] : 'ignore', windowsHide: true });
     if (debug) for (const s of [browser.stdout, browser.stderr]) s.on('data', (d) => log(`[navegador] ${String(d).trimEnd()}`));
+    // Vigia: se o navegador abrir mas não carregar a página dos plugins, reinicia ele.
+    const proc = browser;
+    setTimeout(() => {
+      if (browser === proc && !runner && !stopping) {
+        log('Navegador headless não respondeu em 15 s; reiniciando');
+        try { proc.kill(); } catch {}
+      }
+    }, 15000);
     browser.on('exit', () => {
+      if (browser !== proc) return;
       browser = null; runner = null;
       if (!stopping && pendingHtml.size) setTimeout(ensureBrowser, 3000); // reabre se cair
     });

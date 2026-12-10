@@ -443,6 +443,34 @@ class Deck extends EventEmitter {
     });
   }
 
+  // Para um plugin (antes de apagar a pasta dele). Resolve quando o processo terminar.
+  stopPlugin(uuid) {
+    const pr = this.prun.get(uuid);
+    if (!pr) return Promise.resolve();
+    pr.stopped = true;
+    this.prun.delete(uuid);
+    if (pr.regId) this.regMap.delete(pr.regId);
+    if (pr.conn) pr.conn.close();
+    if (pr.kind === 'html') { this.emit('html-unload', { plugin: pr.plugin }); return Promise.resolve(); }
+    const proc = pr.proc;
+    if (!proc) return Promise.resolve();
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, 3000);
+      proc.once('exit', () => { clearTimeout(t); resolve(); });
+      try { proc.kill(); } catch { clearTimeout(t); resolve(); }
+    });
+  }
+
+  // Quantos botões (em todas as páginas) usam ações deste plugin.
+  usageOf(pluginUUID) {
+    let n = 0;
+    this.forEachKey((page, id, k) => {
+      const a = this.actions.get(k.action);
+      if (a ? a.plugin.uuid === pluginUUID : String(k.action).startsWith(pluginUUID + '.')) n++;
+    });
+    return n;
+  }
+
   stopAll() {
     if (this._saveTimer) this.flush();
     for (const pr of this.prun.values()) {
