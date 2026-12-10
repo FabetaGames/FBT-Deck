@@ -33,6 +33,16 @@ function renderPages() {
     b.textContent = `Página ${i + 1}`;
     if (i === page) b.className = 'cur';
     b.onclick = act(async () => { await api('/api/page', { page: i }); selected = null; await load(); });
+    if (i !== page) {
+      // Soltar um botão na aba de outra página leva o botão para lá (mesma posição).
+      dropTarget(b, null, {
+        key: act(async (from) => {
+          await api('/api/move', { from, to: from, toPage: i });
+          selected = null;
+          await load();
+        }),
+      });
+    }
     box.appendChild(b);
   }
   const add = document.createElement('button');
@@ -62,10 +72,31 @@ function renderGrid(layout) {
     b.className = 'key';
     b.innerHTML = '<img alt=""><span></span>';
     b.onclick = () => { selected = k.id; renderSelection(); };
+    // Botões com ação podem ser arrastados para outra posição ou para a aba de outra página.
+    b.draggable = !!state.profileKeys[k.id];
+    b.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData(T_KEY, k.id);
+      e.dataTransfer.effectAllowed = 'move';
+      b.classList.add('dragging');
+    });
+    b.addEventListener('dragend', () => b.classList.remove('dragging'));
     dropTarget(b, (file) => {
       if (!state.profileKeys[k.id]) return alert('Escolha uma ação para essa tecla antes de trocar o ícone.');
       selected = k.id;
       setIconFromFile(file, 'all', k.id);
+    }, {
+      action: act(async (uuid) => {
+        if (state.profileKeys[k.id] && !confirm('Este botão já tem uma ação. Substituir? (o título, o ícone e as configurações atuais serão perdidos)')) return;
+        await api('/api/key', { id: k.id, action: uuid });
+        selected = k.id;
+        await load();
+      }),
+      key: act(async (from) => {
+        if (from === k.id) return;
+        await api('/api/move', { from, to: k.id });
+        selected = k.id;
+        await load();
+      }),
     });
     keyEls.set(k.id, b);
     paint(k);
@@ -103,6 +134,9 @@ function renderActions() {
       b.innerHTML = '<img alt=""><span></span>';
       if (a.icon) b.firstChild.src = a.icon; else b.firstChild.style.visibility = 'hidden';
       b.lastChild.textContent = a.name;
+      b.draggable = true;
+      b.title = 'Arraste para um botão (ou selecione o botão e clique aqui)';
+      b.addEventListener('dragstart', (e) => { e.dataTransfer.setData(T_ACTION, a.uuid); e.dataTransfer.effectAllowed = 'copy'; });
       b.onclick = act(async () => {
         if (!selected) return alert('Selecione uma tecla primeiro.');
         await api('/api/key', { id: selected, action: a.uuid });
@@ -116,7 +150,8 @@ function renderActions() {
 function renderSelection() {
   for (const [id, b] of keyEls) b.classList.toggle('sel', id === selected);
   const pk = selected && state.profileKeys[selected];
-  $('selTitle').textContent = selected ? `Tecla ${selected.replace(',', ' · ')}${pk ? '' : ' (vazia)'}` : 'Nenhuma tecla selecionada';
+  $('selTitle').textContent = !selected ? 'Clique num botão para editar' :
+    pk ? `Botão ${selected.replace(',', ' · ')}` : `Botão ${selected.replace(',', ' · ')} (vazio): arraste uma ação da lista para cá`;
   $('keyTools').hidden = !pk;
   renderStyle(pk);
   // Property Inspector: só recarrega o iframe quando a tecla/ação mudou.
@@ -228,14 +263,26 @@ async function setIconFromFile(file, stateIdx, id = selected) {
   try { await sendIcon(stateIdx, await fileToIcon(file), id); } catch (e) { alert(e.message); }
 }
 
-function dropTarget(el, onFile) {
-  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drop'); });
+// Arrastar e soltar. Tipos: arquivo de imagem, ação da lista (T_ACTION) e botão da grade (T_KEY).
+const T_ACTION = 'application/x-fbt-action';
+const T_KEY = 'application/x-fbt-key';
+function dropTarget(el, onFile, handlers = {}) {
+  const accepts = (dt) => [...dt.types].some((t) => t === 'Files' || (t === T_ACTION && handlers.action) || (t === T_KEY && handlers.key));
+  el.addEventListener('dragover', (e) => {
+    if (!accepts(e.dataTransfer)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes(T_ACTION) ? 'copy' : 'move';
+    el.classList.add('drop');
+  });
   el.addEventListener('dragleave', () => el.classList.remove('drop'));
   el.addEventListener('drop', (e) => {
     e.preventDefault();
     el.classList.remove('drop');
-    const f = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) onFile(f);
+    const dt = e.dataTransfer;
+    if (handlers.action && dt.getData(T_ACTION)) return handlers.action(dt.getData(T_ACTION));
+    if (handlers.key && dt.getData(T_KEY)) return handlers.key(dt.getData(T_KEY));
+    const f = dt.files && dt.files[0];
+    if (f && onFile) onFile(f);
   });
 }
 
@@ -254,9 +301,34 @@ $('lockIcon').onchange = act(async () => {
   await load();
 });
 
-// ---------------- plugins de outros Stream Decks ----------------
+// ---------------- abas do painel da direita ----------------
+for (const t of document.querySelectorAll('.tabs button')) {
+  t.onclick = () => {
+    for (const o of document.querySelectorAll('.tabs button')) o.classList.toggle('on', o === t);
+    for (const id of ['tabActions', 'tabOthers', 'tabMine']) $(id).hidden = id !== t.dataset.tab;
+    if (t.dataset.tab === 'tabOthers') loadSources().catch(() => {});
+    if (t.dataset.tab === 'tabMine') loadMine().catch(() => {});
+  };
+}
+const pluginIcon = (src) => {
+  if (!src) { const d = document.createElement('div'); d.className = 'noicon'; return d; }
+  const im = document.createElement('img'); im.src = src; im.alt = ''; return im;
+};
+
+// ---------------- outros plugins (Elgato, Mirabox, Ulanzi...) ----------------
+const openVendors = new Set();
+let lastSources = null;
+
 async function loadSources() {
-  const r = await api('/api/sources');
+  lastSources = await api('/api/sources');
+  renderSources();
+  if (lastSources.scanning) setTimeout(() => loadSources().then(load).catch(() => {}), 2000);
+}
+
+function renderSources() {
+  const r = lastSources;
+  if (!r) return;
+  const q = $('srcFilter').value.trim().toLowerCase();
   const list = $('srcList');
   list.textContent = '';
   $('srcStatus').textContent = r.scanning ? 'Procurando…' : '';
@@ -264,41 +336,110 @@ async function loadSources() {
     list.innerHTML = `<p class="muted">${r.scanning ? 'Procurando pastas…' : 'Nenhum outro software de Stream Deck encontrado neste PC.'}</p>`;
   }
   for (const it of r.items) {
-    const row = document.createElement('div');
-    row.className = 'src';
-    const info = document.createElement('div');
-    const extra = it.ulanzi ? ` · ${it.ulanzi} no formato Ulanzi (ainda não suportado)` : '';
-    info.innerHTML = '<b></b> <span class="muted"></span><div class="path"></div>';
-    info.querySelector('b').textContent = it.vendor;
-    info.querySelector('span').textContent = `${it.sd} plugin(s)${extra}`;
-    info.querySelector('.path').textContent = it.path;
+    const plugins = it.plugins.filter((p) => !q || p.name.toLowerCase().includes(q) || p.uuid.toLowerCase().includes(q));
+    if (q && !plugins.length) continue;
+    const d = document.createElement('details');
+    d.className = 'vendor';
+    d.open = openVendors.has(it.path) || !!q;
+    d.ontoggle = () => (d.open ? openVendors.add(it.path) : openVendors.delete(it.path));
+    const sum = document.createElement('summary');
+    const label = document.createElement('div');
+    label.innerHTML = '<b></b> <span class="muted"></span>';
+    label.querySelector('b').textContent = it.vendor;
+    label.querySelector('span').textContent = `${it.sd} plugin(s)` + (it.ulanzi ? ` + ${it.ulanzi} Ulanzi` : '');
     const sel = document.createElement('select');
     sel.innerHTML = '<option value="use">Usar direto</option><option value="ignore">Ignorar</option>';
     sel.value = it.mode;
+    sel.onclick = (e) => e.stopPropagation();
     sel.onchange = act(async () => { await api('/api/sources/mode', { path: it.path, mode: sel.value }); await load(); await loadSources(); });
-    const copy = document.createElement('button');
-    copy.textContent = 'Copiar para o FBT Deck';
-    copy.disabled = !it.sd;
-    copy.onclick = act(async () => {
-      copy.disabled = true;
-      copy.textContent = 'Copiando…';
-      const res = await api('/api/sources/copy', { path: it.path });
-      alert(`${res.copied} plugin(s) copiado(s)` + (res.skipped ? `, ${res.skipped} já estavam na pasta do FBT Deck` : '') +
-        '.\nEsta pasta passa a ser ignorada: agora os plugins são lidos da pasta do FBT Deck.');
-      await load();
-      await loadSources();
+    sum.append(label, sel);
+    const path = document.createElement('div');
+    path.className = 'path';
+    path.textContent = it.path;
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    const all = document.createElement('button');
+    const missing = it.plugins.filter((p) => p.kind === 'sd' && !p.copied).length;
+    all.textContent = missing ? `Copiar todos (${missing})` : 'Todos já copiados';
+    all.disabled = !missing;
+    all.onclick = act(async () => {
+      if (!confirm(`Copiar ${missing} plugin(s) de ${it.vendor} para o FBT Deck?\n\nDepois disso, esta pasta passa a ser ignorada e os plugins são lidos da pasta do FBT Deck.`)) return;
+      all.disabled = true; all.textContent = 'Copiando…';
+      await api('/api/sources/copy', { path: it.path });
+      await load(); await loadSources(); await loadMine();
     });
-    row.append(info, sel, copy);
-    list.appendChild(row);
+    bar.appendChild(all);
+    d.append(sum, path, bar);
+    for (const p of plugins) {
+      const row = document.createElement('div');
+      row.className = 'prow';
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = p.name;
+      const small = document.createElement('small');
+      small.textContent = [p.version && `v${p.version}`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)'].filter(Boolean).join(' · ');
+      nm.appendChild(small);
+      nm.title = `${p.name}\n${p.folder}`;
+      let right;
+      if (p.kind !== 'sd') { right = document.createElement('span'); right.className = 'muted'; right.textContent = '—'; }
+      else if (p.copied) { right = document.createElement('span'); right.className = 'done'; right.textContent = '✓ No FBT Deck'; }
+      else {
+        right = document.createElement('button');
+        right.textContent = 'Copiar';
+        right.onclick = act(async () => {
+          right.disabled = true; right.textContent = 'Copiando…';
+          await api('/api/sources/copy', { path: it.path, plugin: p.folder });
+          await load(); await loadSources(); await loadMine();
+        });
+      }
+      row.append(pluginIcon(p.icon), nm, right);
+      d.appendChild(row);
+    }
+    list.appendChild(d);
   }
   const used = new Set(r.items.filter((i) => i.mode === 'use').map((i) => i.vendor));
   const clash = r.running.filter((v) => used.has(v));
   $('srcWarn').hidden = !clash.length;
   $('srcWarn').textContent = clash.length
-    ? `${clash.join(' e ')} está aberto agora. Feche esse programa enquanto usa o FBT Deck, senão os plugins rodam duas vezes (cada tecla pode disparar a ação em dobro).`
+    ? `${clash.join(' e ')} está aberto agora. Feche esse programa enquanto usa o FBT Deck, senão os plugins das pastas em "Usar direto" rodam duas vezes.`
     : '';
-  if (r.scanning) setTimeout(() => loadSources().then(load), 2000);
 }
+$('srcFilter').oninput = renderSources;
+
+// ---------------- meus plugins ----------------
+async function loadMine() {
+  const r = await api('/api/myplugins');
+  const list = $('mineList');
+  list.textContent = '';
+  if (!r.plugins.length) {
+    list.innerHTML = '<p class="muted">Nenhum plugin na pasta do FBT Deck ainda. Use a aba <b>Outros plugins</b> para copiar os da Elgato, Mirabox etc., ou coloque pastas <code>.sdPlugin</code> em <b>Abrir pasta</b>.</p>';
+    return;
+  }
+  for (const p of r.plugins) {
+    const row = document.createElement('div');
+    row.className = 'prow';
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = p.name;
+    nm.title = `${p.name}\n${p.folder}`;
+    const small = document.createElement('small');
+    small.textContent = [p.version && `v${p.version}`, p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão', p.kind === 'ulanzi' && 'formato Ulanzi'].filter(Boolean).join(' · ');
+    nm.appendChild(small);
+    const del = document.createElement('button');
+    del.className = 'danger';
+    del.textContent = 'Apagar';
+    del.onclick = act(async () => {
+      const warn = p.usedBy ? `\n\nATENÇÃO: ${p.usedBy} botão(ões) usam este plugin e vão ficar sem ação.` : '';
+      if (!confirm(`Apagar o plugin "${p.name}" da pasta do FBT Deck?${warn}\n\nOs arquivos dele serão removidos.`)) return;
+      del.disabled = true; del.textContent = 'Apagando…';
+      await api('/api/myplugins/delete', { folder: p.folder });
+      await load(); await loadMine(); if (lastSources) await loadSources();
+    });
+    row.append(pluginIcon(p.icon), nm, del);
+    list.appendChild(row);
+  }
+}
+
 $('rescan').onclick = act(async () => {
   $('srcStatus').textContent = 'Procurando…';
   await api('/api/sources/rescan', {});
@@ -364,7 +505,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('applyGrid').onclick = act(async () => { await api('/api/grid', { cols: +$('cols').value, rows: +$('rows').value }); selected = null; await load(); });
 $('openPlugins').onclick = act(() => api('/api/open-plugins', {}));
-$('reload').onclick = act(async () => { await api('/api/reload', {}); await load(); });
+$('reload').onclick = act(async () => { await api('/api/reload', {}); await load(); await loadMine(); });
 
 // Atualização ao vivo (mesmo canal do celular).
 function live() {

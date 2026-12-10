@@ -232,6 +232,39 @@ class Deck extends EventEmitter {
     this.emitKey(page, id);
   }
 
+  // Move um botão para outra posição (ou página). Se o destino estiver ocupado, os dois trocam de lugar.
+  // A ação, as configurações, o ícone e a aparência vão junto.
+  moveKey(fromId, toId, toPage = this.page, fromPage = this.page) {
+    const valid = (id) => /^\d+,\d+$/.test(id);
+    if (!valid(fromId) || !valid(toId)) throw new Error('tecla inválida');
+    if (!this.profile.pages[fromPage] || !this.profile.pages[toPage]) throw new Error('página inválida');
+    if (fromPage === toPage && fromId === toId) return;
+    const A = this.keys(fromPage)[fromId];
+    const B = this.keys(toPage)[toId];
+    if (!A) throw new Error('não há botão para mover');
+    const moves = [[A, fromPage, fromId, toPage, toId]];
+    if (B) moves.push([B, toPage, toId, fromPage, fromId]);
+    for (const [k, pg, id] of moves) if (this.isLive(pg, id)) this._appear(k, id, false);
+    delete this.keys(fromPage)[fromId];
+    delete this.keys(toPage)[toId];
+    for (const [k, , , pg, id] of moves) {
+      this.keys(pg)[id] = k;
+      const rt = this.rt.get(k.context);
+      if (rt) { rt.page = pg; rt.id = id; }
+    }
+    this.pressed.delete(fromId);
+    this.pressed.delete(toId);
+    for (const [k, , , pg, id] of moves) {
+      if (!this.isLive(pg, id)) continue;
+      const act = this.actions.get(k.action);
+      const pr = act && this.ensurePlugin(act.plugin);
+      if (pr && pr.conn) this._appear(k, id, true);
+    }
+    this.save();
+    if (fromPage === this.page) this.emit('key', this.keyView(fromId));
+    if (toPage === this.page) this.emit('key', this.keyView(toId));
+  }
+
   setTitle(id, title, page = this.page) {
     const k = this.keys(page)[id];
     if (!k) return;
@@ -408,6 +441,34 @@ class Deck extends EventEmitter {
       this.log(`[${p.name}] saiu (código ${code}); reiniciando`);
       setTimeout(() => !pr.stopped && this._launch(pr), 1000 * pr.restarts.length);
     });
+  }
+
+  // Para um plugin (antes de apagar a pasta dele). Resolve quando o processo terminar.
+  stopPlugin(uuid) {
+    const pr = this.prun.get(uuid);
+    if (!pr) return Promise.resolve();
+    pr.stopped = true;
+    this.prun.delete(uuid);
+    if (pr.regId) this.regMap.delete(pr.regId);
+    if (pr.conn) pr.conn.close();
+    if (pr.kind === 'html') { this.emit('html-unload', { plugin: pr.plugin }); return Promise.resolve(); }
+    const proc = pr.proc;
+    if (!proc) return Promise.resolve();
+    return new Promise((resolve) => {
+      const t = setTimeout(resolve, 3000);
+      proc.once('exit', () => { clearTimeout(t); resolve(); });
+      try { proc.kill(); } catch { clearTimeout(t); resolve(); }
+    });
+  }
+
+  // Quantos botões (em todas as páginas) usam ações deste plugin.
+  usageOf(pluginUUID) {
+    let n = 0;
+    this.forEachKey((page, id, k) => {
+      const a = this.actions.get(k.action);
+      if (a ? a.plugin.uuid === pluginUUID : String(k.action).startsWith(pluginUUID + '.')) n++;
+    });
+    return n;
   }
 
   stopAll() {

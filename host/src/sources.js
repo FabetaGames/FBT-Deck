@@ -94,6 +94,56 @@ async function copyPlugins(src, dest) {
   return { copied, skipped };
 }
 
+// Lista os plugins de uma pasta (nome, versão, ícone pequeno embutido).
+const ICON_MIME = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+function pluginIcon(dir, rel) {
+  if (!rel) return null;
+  const { resolveImage } = require('./plugins');
+  const found = resolveImage({ dir }, rel);
+  if (!found) return null;
+  try {
+    const file = path.join(dir, found);
+    if (fs.statSync(file).size > 64 * 1024) return null;
+    return `data:${ICON_MIME[path.extname(file).toLowerCase()] || 'image/png'};base64,${fs.readFileSync(file).toString('base64')}`;
+  } catch { return null; }
+}
+function listPluginsIn(dir) {
+  const { readJSON } = require('./plugins');
+  const out = [];
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    if (!e.isDirectory() || !PLUGIN_RE.test(e.name)) continue;
+    const full = path.join(dir, e.name);
+    const kind = /\.sdPlugin$/i.test(e.name) ? 'sd' : 'ulanzi';
+    let m = {};
+    try { m = readJSON(path.join(full, 'manifest.json')); } catch {}
+    const act0 = (m.Actions || [])[0] || {};
+    out.push({
+      folder: e.name, kind,
+      uuid: m.UUID || e.name.replace(PLUGIN_RE, ''),
+      name: m.Name || e.name.replace(PLUGIN_RE, ''),
+      version: m.Version || '',
+      author: m.Author || '',
+      actions: (m.Actions || []).length,
+      icon: pluginIcon(full, m.Icon) || pluginIcon(full, act0.Icon),
+    });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Copia UM plugin (pasta .sdPlugin) para o destino. Recusa nomes fora da pasta de origem.
+async function copyOnePlugin(src, folder, dest) {
+  if (!/\.sdPlugin$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');
+  const from = path.join(src, folder);
+  if (!fs.existsSync(path.join(from, 'manifest.json'))) throw new Error('plugin não encontrado');
+  const to = path.join(dest, folder);
+  if (fs.existsSync(to)) return { copied: 0, skipped: 1 };
+  await fs.promises.mkdir(dest, { recursive: true });
+  await fs.promises.cp(from, to, { recursive: true, errorOnExist: false, force: false });
+  return { copied: 1, skipped: 0 };
+}
+
 // Softwares de Stream Deck abertos agora (os plugins rodariam duas vezes).
 function runningVendors() {
   return new Promise((resolve) => {
@@ -110,4 +160,4 @@ function runningVendors() {
   });
 }
 
-module.exports = { findPluginFolders, countPlugins, copyPlugins, runningVendors, vendorOf, PLUGIN_RE };
+module.exports = { findPluginFolders, countPlugins, copyPlugins, copyOnePlugin, listPluginsIn, runningVendors, vendorOf, PLUGIN_RE };

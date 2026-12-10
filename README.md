@@ -39,16 +39,20 @@ No ícone da bandeja você encontra:
 
 Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e são mantidos nas atualizações. Para atualizar, basta rodar o instalador novo por cima.
 
-### Plugins da Elgato, Mirabox, Ulanzi e outros
+### Plugins da Elgato, Mirabox, Ulanzi e outros (aba "Outros plugins")
 
-Ao abrir, o FBT Deck procura sozinho as pastas de plugins de outros softwares de Stream Deck instalados no PC (Elgato Stream Deck, Mirabox Stream Dock, Ulanzi Studio, AJAZZ...). Na configuração, em **Plugins de outros Stream Decks**, cada pasta encontrada tem duas opções:
+Ao abrir, o FBT Deck procura sozinho as pastas de plugins de outros softwares de Stream Deck instalados no PC (Elgato Stream Deck, Mirabox Stream Dock, Ulanzi Studio, AJAZZ...). Eles aparecem na aba **Outros plugins**, à direita da configuração, separados por software e com uma busca por nome.
 
-- **Usar direto** (é o padrão): lê os plugins de lá, sem copiar nada. O que você instalar pelo outro programa já aparece no FBT Deck.
-- **Copiar para o FBT Deck:** traz os plugins para a pasta do FBT Deck. Eles continuam funcionando mesmo se você desinstalar o outro programa.
+- **Usar direto** (é o padrão) ou **Ignorar**, para cada pasta. "Usar direto" lê os plugins de lá, sem copiar nada, e o que você instalar pelo outro programa já aparece no FBT Deck.
+- **Copiar**, plugin por plugin, ou **Copiar todos**: traz os plugins para a pasta do FBT Deck. Eles continuam funcionando mesmo se você desinstalar o outro programa. Os que já foram copiados aparecem com ✓.
 
-Usar a mesma pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes e uma tecla pode disparar a ação em dobro. A configuração avisa quando detecta isso.
+Usar a mesma pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes. A aba avisa quando detecta isso.
 
-Plugins no formato próprio da Ulanzi (`.ulanziPlugin`) são encontrados e contados, mas ainda não rodam.
+Plugins no formato próprio da Ulanzi (`.ulanziPlugin`) são listados, mas ainda não rodam.
+
+### Gerenciar plugins (aba "Meus plugins")
+
+A aba mostra os plugins que estão na pasta do FBT Deck, com a versão e em quantos botões cada um é usado. **Apagar** remove o plugin, com confirmação: o FBT Deck fecha o plugin, apaga a pasta dele e avisa se algum botão vai ficar sem ação. Os plugins da Elgato, Mirabox etc. nunca são apagados por aqui. Os botões **Abrir pasta** e **Recarregar** servem para instalar plugins à mão.
 
 ### Ícones dos botões
 
@@ -58,6 +62,15 @@ Na configuração, selecione a tecla e, em **Ícone**:
 - ou digite um **emoji ou texto**, escolha as cores e clique em **Usar**.
 
 Ações com 2 estados (liga/desliga) podem ter um ícone para cada estado. Se o plugin troca a imagem sozinho (um relógio, por exemplo), marque **Manter meu ícone** para o seu ícone ficar fixo. O botão **Restaurar** volta ao ícone do plugin.
+
+### Arrastar e soltar
+
+Na configuração:
+
+- **Ação → botão:** arraste uma ação da lista da direita para o botão desejado. Se o botão já tiver uma ação, o FBT Deck pede confirmação antes de substituir.
+- **Botão → outro botão:** move o botão. Se o lugar estiver ocupado, os dois trocam de posição. Título, ícone, cores e configurações vão junto.
+- **Botão → aba de outra página:** leva o botão para a mesma posição na outra página.
+- **Imagem → botão:** vira o ícone do botão.
 
 ### Título, fundo e apagar botões
 

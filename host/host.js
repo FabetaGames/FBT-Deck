@@ -69,11 +69,42 @@ const sourceMgr = {
     this.scanning = false;
   },
   async list() {
+    const mineFolders = new Set(sources.listPluginsIn(userPlugins).flatMap((p) => [p.folder.toLowerCase(), p.uuid.toLowerCase()]));
     const items = Object.entries(cfg.sources).map(([p, mode]) => {
       const c = sources.countPlugins(p);
-      return c && { path: p, vendor: sources.vendorOf(p), mode, sd: c.sd, ulanzi: c.ulanzi };
+      if (!c) return null;
+      const plugins = sources.listPluginsIn(p).map((pl) => ({
+        ...pl, copied: mineFolders.has(pl.folder.toLowerCase()) || mineFolders.has(pl.uuid.toLowerCase()),
+      }));
+      return { path: p, vendor: sources.vendorOf(p), mode, sd: c.sd, ulanzi: c.ulanzi, plugins };
     }).filter(Boolean);
     return { items, scanning: this.scanning, running: await sources.runningVendors() };
+  },
+  async copyOne(p, folder) {
+    if (!(p in cfg.sources)) throw new Error('pasta desconhecida');
+    const r = await sources.copyOnePlugin(p, folder, userPlugins);
+    deck.applyPluginDirs(effectiveDirs());
+    log(`Copiado ${folder} de ${p}`);
+    return r;
+  },
+  // Plugins na pasta do FBT Deck (os que dá para apagar).
+  mine() {
+    return {
+      folder: userPlugins,
+      plugins: sources.listPluginsIn(userPlugins).map((pl) => ({ ...pl, usedBy: deck.usageOf(pl.uuid) })),
+    };
+  },
+  async remove(folder) {
+    if (!/\.(sdPlugin|ulanziPlugin)$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');
+    const dir = path.join(userPlugins, folder);
+    const info = sources.listPluginsIn(userPlugins).find((pl) => pl.folder === folder);
+    if (!info) throw new Error('plugin não encontrado');
+    await deck.stopPlugin(info.uuid);
+    // No Windows o arquivo pode ficar preso alguns instantes depois do processo sair.
+    await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    deck.applyPluginDirs(effectiveDirs());
+    log(`Plugin apagado: ${folder}`);
+    return { ok: true, usedBy: deck.usageOf(info.uuid) };
   },
   setMode(p, mode) {
     if (!(p in cfg.sources) || !['use', 'ignore'].includes(mode)) throw new Error('pasta desconhecida');

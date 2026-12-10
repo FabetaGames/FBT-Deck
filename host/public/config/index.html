@@ -21,7 +21,13 @@
   .key img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
   .key span { position:absolute; left:3px; right:3px; bottom:4px; font-size:11px; text-align:center; text-shadow:0 0 3px #000; }
   .key.empty::after { content:"+"; position:absolute; inset:0; display:grid; place-items:center; font-size:26px; color:#444; }
-  aside { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; align-self:start; }
+  aside { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; align-self:start;
+    position:sticky; top:12px; max-height:calc(100vh - 24px); display:flex; flex-direction:column; }
+  #editor { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-top:16px; }
+  #editor h2 { font-size:14px; margin:0 0 10px; }
+  #keyTools:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:12px; align-items:start; }
+  #keyTools > * { margin-bottom:0 !important; }
+  #piWrap { grid-column:1 / -1; }
   aside h2 { font-size:14px; margin:0 0 10px; }
   .row { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
   input, select, button { font:inherit; color:var(--text); background:#101114; border:1px solid var(--line); border-radius:8px; padding:6px 9px; }
@@ -31,7 +37,27 @@
   .action { display:flex; gap:8px; align-items:center; width:100%; text-align:left; margin-bottom:4px; background:transparent; border-color:transparent; }
   .action:hover { background:#202227; }
   .action img { width:28px; height:28px; object-fit:contain; border-radius:6px; background:#222; }
-  #actions { max-height:55vh; overflow:auto; }
+  #actions { overflow:auto; flex:1; min-height:0; }
+  main { grid-template-columns:minmax(0,1fr) 380px !important; }
+  .tabs { display:flex; gap:4px; margin:-4px -4px 10px; border-bottom:1px solid var(--line); }
+  .tabs button { flex:1; background:transparent; border:0; border-bottom:2px solid transparent; border-radius:0; padding:8px 4px; color:var(--muted); font-weight:600; }
+  .tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
+  .tab:not([hidden]) { display:flex; flex-direction:column; min-height:0; flex:1; }
+  .scroll { overflow:auto; flex:1; min-height:0; }
+  .filter { width:100%; margin-bottom:8px; }
+  details.vendor { border:1px solid var(--line); border-radius:10px; margin-bottom:8px; }
+  details.vendor > summary { list-style:none; cursor:pointer; padding:10px; display:grid; grid-template-columns:auto 1fr auto; gap:8px; align-items:center; }
+  details.vendor > summary::-webkit-details-marker { display:none; }
+  details.vendor > summary::before { content:"▸"; color:var(--muted); transition:transform .15s; }
+  details.vendor[open] > summary::before { transform:rotate(90deg); }
+  .vendor .path { font-size:11px; color:var(--muted); word-break:break-all; padding:0 10px 8px; }
+  .vendor .bar { display:flex; gap:6px; padding:0 10px 8px; }
+  .prow { display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:8px; align-items:center; padding:6px 10px; border-top:1px solid var(--line); }
+  .prow img, .prow .noicon { width:28px; height:28px; object-fit:contain; border-radius:6px; background:#222; }
+  .prow .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .prow small { display:block; color:var(--muted); font-size:11px; }
+  .prow button { font-size:12px; padding:4px 8px; }
+  .done { color:#7fd99a; font-size:12px; white-space:nowrap; }
   code { background:#101114; padding:1px 5px; border-radius:5px; }
   #pages { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
   #pages button.cur { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -51,6 +77,10 @@
   button.danger { border-color:#7a2a2a; color:#ff9b9b; } button.danger:hover { background:#3a1616; }
   kbd { font:11px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:1px 5px; }
   .key:focus-visible { outline:2px solid var(--accent); }
+  .key.dragging { opacity:.4; }
+  .key[draggable=true] { cursor:grab; }
+  .action[draggable=true] { cursor:grab; }
+  #pages button.drop { border-color:#f7821b; background:#2a1d10; }
   /* ícones */
   #iconBox { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:12px; }
   .slots { display:flex; gap:12px; margin-bottom:8px; }
@@ -84,58 +114,74 @@
       Colunas <input type="number" id="cols" min="1" max="12">
       Linhas <input type="number" id="rows" min="1" max="8">
       <button id="applyGrid">Aplicar</button>
-      <button id="openPlugins" title="Abre a pasta onde você coloca os plugins .sdPlugin">Abrir pasta de plugins</button>
-      <button id="reload" title="Procurar plugins novos nas pastas">Recarregar plugins</button>
     </div>
     <div id="pages"></div>
     <div id="grid"></div>
-    <p class="muted">Clique numa tecla e escolha uma ação à direita. Para trocar o ícone, arraste uma imagem para cima da tecla. Para adicionar plugins, clique em <b>Abrir pasta de plugins</b>, copie para lá as pastas <code>.sdPlugin</code> e clique em <b>Recarregar plugins</b>.</p>
+    <p class="muted"><b>Arraste</b> uma ação da lista para o botão desejado, arraste um botão para outro lugar (ou para a aba de outra página) para movê-lo, ou arraste uma imagem para cima de um botão para trocar o ícone. Também dá para clicar num botão e escolher a ação à direita. Plugins novos: aba <b>Meus plugins</b> (à direita) ou <b>Outros plugins</b>, para trazer os da Elgato, Mirabox etc.</p>
 
-    <div id="sources">
-      <h2>Plugins de outros Stream Decks</h2>
-      <div class="muted">O FBT Deck procura sozinho as pastas de plugins da Elgato, Mirabox, Ulanzi e similares neste PC.
-        <b>Usar direto</b> lê os plugins de lá, sem copiar nada, e recebe as atualizações que você instalar pelo outro programa.
-        <b>Copiar</b> traz os plugins para a pasta do FBT Deck, e eles continuam funcionando mesmo se você desinstalar o outro programa.</div>
-      <div id="srcWarn" class="warn" hidden></div>
-      <div id="srcList"></div>
-      <div class="row" style="margin-top:10px"><button id="rescan">Procurar de novo</button><span id="srcStatus" class="muted"></span></div>
-    </div>
+    <section id="editor">
+      <h2 id="selTitle">Nenhuma tecla selecionada</h2>
+      <div id="keyTools" hidden>
+        <div class="box">
+          <div class="sub" style="margin-top:0">Título</div>
+          <textarea id="title" rows="2" placeholder="Escreva o texto do botão"></textarea>
+          <div class="row"><button id="saveTitle" class="primary">Salvar texto</button><button id="pluginTitle" title="Volta ao texto que o plugin escreve">Usar o do plugin</button></div>
+          <label class="chk"><input type="checkbox" id="showTitle"> Mostrar o título</label>
+          <div class="seg" id="alignSeg"><button data-a="top">Em cima</button><button data-a="middle">No meio</button><button data-a="bottom">Embaixo</button></div>
+          <div class="row">Tamanho <input type="number" id="titleSize" min="6" max="40"> Cor <input type="color" id="titleColor">
+            <button id="titleReset" title="Volta posição, tamanho e cor ao padrão do plugin">Padrão</button></div>
+        </div>
+        <div id="iconBox">
+          <div class="sub" style="margin-top:0">Ícone (clique no quadrado para escolher uma imagem)</div>
+          <div class="slots" id="slots"></div>
+          <div class="emoji">
+            <input type="text" id="emojiText" maxlength="12" placeholder="Emoji ou texto">
+            <input type="color" id="emojiBg" value="#3a7bfd" title="Cor de fundo">
+            <input type="color" id="emojiFg" value="#ffffff" title="Cor do texto">
+            <button id="emojiApply">Usar</button>
+          </div>
+          <label class="chk"><input type="checkbox" id="lockIcon"> Manter meu ícone mesmo quando o plugin trocar a imagem</label>
+          <input type="file" id="iconFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
+        </div>
+        <div class="box">
+          <div class="sub" style="margin-top:0">Fundo</div>
+          <div class="row">Cor de fundo <input type="color" id="bgColor" value="#1d1e22"><button id="bgReset">Sem cor</button></div>
+          <label class="chk"><input type="checkbox" id="hideImage"> Esconder o ícone (fica só a cor e o título)</label>
+        </div>
+        <div class="row"><button id="clear" class="danger">Apagar botão</button><span class="muted" style="font-size:12px">ou aperte <kbd>Delete</kbd></span></div>
+        <div id="piWrap">
+          <div class="sub" id="piLabel" hidden>Configurações da ação (do próprio plugin)</div>
+          <iframe id="pi" title="Property Inspector"></iframe>
+        </div>
+      </div>
+    </section>
+
   </section>
   <aside>
-    <h2 id="selTitle">Nenhuma tecla selecionada</h2>
-    <div id="keyTools" hidden>
-      <div class="box">
-        <div class="sub" style="margin-top:0">Título</div>
-        <textarea id="title" rows="2" placeholder="Escreva o texto do botão"></textarea>
-        <div class="row"><button id="saveTitle" class="primary">Salvar texto</button><button id="pluginTitle" title="Volta ao texto que o plugin escreve">Usar o do plugin</button></div>
-        <label class="chk"><input type="checkbox" id="showTitle"> Mostrar o título</label>
-        <div class="seg" id="alignSeg"><button data-a="top">Em cima</button><button data-a="middle">No meio</button><button data-a="bottom">Embaixo</button></div>
-        <div class="row">Tamanho <input type="number" id="titleSize" min="6" max="40"> Cor <input type="color" id="titleColor">
-          <button id="titleReset" title="Volta posição, tamanho e cor ao padrão do plugin">Padrão</button></div>
-      </div>
-      <div id="iconBox">
-        <div class="sub" style="margin-top:0">Ícone (clique no quadrado para escolher uma imagem)</div>
-        <div class="slots" id="slots"></div>
-        <div class="emoji">
-          <input type="text" id="emojiText" maxlength="12" placeholder="Emoji ou texto">
-          <input type="color" id="emojiBg" value="#3a7bfd" title="Cor de fundo">
-          <input type="color" id="emojiFg" value="#ffffff" title="Cor do texto">
-          <button id="emojiApply">Usar</button>
-        </div>
-        <label class="chk"><input type="checkbox" id="lockIcon"> Manter meu ícone mesmo quando o plugin trocar a imagem</label>
-        <input type="file" id="iconFile" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden>
-      </div>
-      <div class="box">
-        <div class="sub" style="margin-top:0">Fundo</div>
-        <div class="row">Cor de fundo <input type="color" id="bgColor" value="#1d1e22"><button id="bgReset">Sem cor</button></div>
-        <label class="chk"><input type="checkbox" id="hideImage"> Esconder o ícone (fica só a cor e o título)</label>
-      </div>
-      <div class="row"><button id="clear" class="danger">Apagar botão</button><span class="muted" style="font-size:12px">ou aperte <kbd>Delete</kbd></span></div>
-      <div class="sub" id="piLabel" hidden>Configurações da ação</div>
-      <iframe id="pi" title="Property Inspector"></iframe>
-      <div class="sub">Trocar ação:</div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="tabActions" class="on">Ações</button>
+      <button type="button" role="tab" data-tab="tabOthers">Outros plugins</button>
+      <button type="button" role="tab" data-tab="tabMine">Meus plugins</button>
     </div>
-    <div id="actions"></div>
+
+    <div id="tabActions" class="tab">
+      <div class="sub">Arraste uma ação para o botão desejado, ou selecione o botão e clique na ação.</div>
+      <div id="actions"></div>
+    </div>
+
+    <div id="tabOthers" class="tab" hidden>
+      <div class="sub">Plugins encontrados em outros softwares de Stream Deck deste PC. <b>Usar direto</b> lê da pasta deles, sem copiar. <b>Copiar</b> traz o plugin para o FBT Deck, e ele continua funcionando mesmo se você desinstalar o outro programa.</div>
+      <div id="srcWarn" class="warn" hidden></div>
+      <input type="search" id="srcFilter" placeholder="Buscar plugin…" class="filter">
+      <div id="srcList" class="scroll"></div>
+      <div class="row" style="margin:10px 0 0"><button id="rescan">Procurar de novo</button><span id="srcStatus" class="muted"></span></div>
+    </div>
+
+    <div id="tabMine" class="tab" hidden>
+      <div class="row" style="margin-bottom:8px"><button id="openPlugins" title="Abre a pasta do FBT Deck onde ficam os plugins">Abrir pasta</button><button id="reload" title="Procura plugins novos nas pastas">Recarregar</button></div>
+      <div class="sub">Plugins na pasta do FBT Deck. Para instalar um plugin, coloque a pasta <code>.sdPlugin</code> dele na pasta e clique em <b>Recarregar</b>.</div>
+      <div id="mineList" class="scroll"></div>
+    </div>
   </aside>
 </main>
 <script src="/config.js"></script>

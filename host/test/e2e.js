@@ -24,6 +24,11 @@ ws.onopen = () => ws.send(JSON.stringify({ event: a('-registerEvent'), uuid: a('
 ws.onmessage = (e) => { const m = JSON.parse(e.data);
   if (m.event === 'willAppear') ws.send(JSON.stringify({ event: 'setTitle', context: m.context, payload: { title: 'Externo:' + __dirname.includes('fbtdeck-scan') } })); };
 ws.onclose = () => process.exit(0);`);
+const two = path.join(elgatoDir, 'com.fake.two.sdPlugin');
+fs.mkdirSync(two, { recursive: true });
+fs.writeFileSync(path.join(two, 'manifest.json'), JSON.stringify({
+  Name: 'Segundo plugin', UUID: 'com.fake.two', Version: '2.1', SDKVersion: 2, Actions: [{ UUID: 'com.fake.two.a', Name: 'A', States: [{}] }],
+}));
 fs.mkdirSync(path.join(scanRoot, 'Ulanzi', 'UlanziStudio', 'Plugins', 'com.x.ulanziPlugin'), { recursive: true });
 fs.mkdirSync(path.join(scanRoot, 'node_modules', 'ignorar.sdPlugin'), { recursive: true }); // deve ser pulada
 
@@ -80,9 +85,10 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   ok(trav.status === 404, 'path traversal bloqueado');
 
   // Plugin HTML (precisa de Chrome/Edge)
-  // O navegador headless pode demorar para abrir na primeira vez (ex.: no CI): espera até 20 s.
+  // O navegador headless pode demorar para abrir (ex.: no CI). O host reinicia o navegador se ele
+  // travar em 15 s, então espera até 45 s.
   const clockOf = () => decodeURIComponent(keys['2,0'].image || '');
-  for (let i = 0; i < 80 && !/\d\d:\d\d:\d\d/.test(clockOf()); i++) await sleep(250);
+  for (let i = 0; i < 180 && !/\d\d:\d\d:\d\d/.test(clockOf()); i++) await sleep(250);
   const clock = clockOf();
   ok(/\d\d:\d\d:\d\d/.test(clock), 'relógio HTML atualizando via navegador headless: ' + (clock.match(/\d\d:\d\d:\d\d/) || ['nada'])[0]);
   const before = clock;
@@ -198,7 +204,8 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   for (let i = 0; i < 20 && src.scanning; i++) { await sleep(250); src = await getJ('/api/sources'); }
   const el = src.items.find((i) => i.vendor === 'Elgato Stream Deck');
   const ul = src.items.find((i) => i.vendor === 'Ulanzi Studio');
-  ok(el && el.sd === 1 && el.mode === 'use', 'acha a pasta da Elgato e passa a usar direto');
+  ok(el && el.sd === 2 && el.mode === 'use', 'acha a pasta da Elgato e passa a usar direto');
+  ok(el && el.plugins.length === 2 && el.plugins.some((p) => p.name === 'Segundo plugin' && p.version === '2.1' && !p.copied), 'lista cada plugin da pasta (nome, versão)');
   ok(ul && ul.ulanzi === 1 && ul.sd === 0, 'acha a pasta da Ulanzi (formato próprio contado à parte)');
   ok(!src.items.some((i) => /node_modules/.test(i.path)), 'pula pastas irrelevantes (node_modules)');
   const hasAct = async () => (await getJ('/api/state')).plugins.some((p) => p.actions.some((a) => a.uuid === 'com.fake.vendor.act'));
@@ -214,12 +221,31 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   await sleep(300);
   ok(!(await hasAct()), 'ação some ao ignorar a pasta');
 
+  const one = await (await post('/api/sources/copy', { path: el.path, plugin: 'com.fake.vendor.sdPlugin' })).json();
+  ok(one.copied === 1 && fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.vendor.sdPlugin', 'manifest.json')) &&
+    !fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), 'copia só UM plugin escolhido');
+  ok((await post('/api/sources/copy', { path: el.path, plugin: '../../x.sdPlugin' })).status === 400, 'recusa copiar caminho estranho');
   const cp = await (await post('/api/sources/copy', { path: el.path })).json();
-  ok(cp.copied === 1 && fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.vendor.sdPlugin', 'manifest.json')), 'copia o plugin para a pasta do FBT Deck');
+  ok(cp.copied === 1 && cp.skipped === 1 && fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), '"copiar todos" traz só o que faltava');
   ok(await hasAct(), 'ação volta, agora lida da pasta do FBT Deck');
   src = await getJ('/api/sources');
   ok(src.items.find((i) => i.path === el.path).mode === 'ignore', 'pasta original fica ignorada depois de copiar');
   ok(Array.isArray(src.running), 'informa softwares de Stream Deck abertos');
+  ok(src.items.find((i) => i.path === el.path).plugins.every((p) => p.copied), 'plugins copiados aparecem marcados');
+
+  // ---------- meus plugins: listar e apagar ----------
+  let mine = await getJ('/api/myplugins');
+  ok(mine.plugins.length === 2 && mine.plugins.find((p) => p.uuid === 'com.fake.vendor').usedBy === 1, 'lista meus plugins e quantos botões usam cada um');
+  ok((await post('/api/myplugins/delete', { folder: 'com.fake.two.sdPlugin' })).ok, 'apaga um plugin');
+  mine = await getJ('/api/myplugins');
+  ok(mine.plugins.length === 1 && !fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), 'pasta do plugin apagado some');
+  ok((await post('/api/myplugins/delete', { folder: '..' })).status === 400, 'recusa apagar fora da pasta de plugins');
+  ok(fs.existsSync(two), 'o plugin original da Elgato não é tocado');
+  // Plugin em uso e rodando: para o processo antes de apagar.
+  const usedId = Object.keys(keys).find((id) => String(keys[id].title).startsWith('Externo:'));
+  ok((await post('/api/myplugins/delete', { folder: 'com.fake.vendor.sdPlugin' })).ok, 'apaga um plugin em uso (rodando)');
+  await sleep(400);
+  ok(!fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.vendor.sdPlugin')) && keys[usedId].missing, 'botão que usava o plugin fica sem ação');
 
   // ---------- ícones personalizados ----------
   const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -263,6 +289,26 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   await sleep(200);
   ok(keys['0,0'].title === 'Contador' && keys['0,0'].align === 'bottom' && !keys['0,0'].bg && keys['0,0'].image, '"Padrão" volta tudo ao do plugin');
 
+  // ---------- mover botões (arrastar na configuração) ----------
+  ok((await post('/api/move', { from: '0,0', to: '3,1' })).ok, 'move o contador para um lugar vazio');
+  await sleep(500);
+  ok(keys['0,0'].empty && /data:image\/svg/.test(keys['3,1'].image || ''), 'celular vê o contador na posição nova');
+  const cntBefore = decodeURIComponent(keys['3,1'].image).match(/>(\d+)</)[1];
+  ws.send(JSON.stringify({ type: 'press', id: '3,1' }));
+  ws.send(JSON.stringify({ type: 'release', id: '3,1' }));
+  await sleep(300);
+  ok(decodeURIComponent(keys['3,1'].image).match(/>(\d+)</)[1] !== cntBefore, 'contador continua funcionando depois de mover');
+  const togTitle = keys['1,0'].title;
+  ok((await post('/api/move', { from: '1,0', to: '2,1' })).ok, 'arrasta um botão sobre outro');
+  await sleep(500);
+  ok(keys['2,1'].title === togTitle && keys['1,0'].title !== togTitle && !keys['1,0'].empty, 'os dois trocam de lugar');
+  ok((await post('/api/move', { from: '2,1', to: '2,1', toPage: 1 })).ok, 'leva um botão para a página 2');
+  await sleep(300);
+  ok(keys['2,1'].empty, 'botão sai da página atual');
+  const prof2 = await (await fetch(BASE + '/api/state')).json();
+  ok(!prof2.profileKeys['2,1'], 'e não está mais na página 1');
+  ok((await post('/api/move', { from: '9,9', to: '0,0' })).status === 400, 'recusa mover botão que não existe');
+
   ws.close();
 
   // ---------- desligamento pedido pelo app da bandeja ----------
@@ -270,8 +316,8 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   const exited = await new Promise((resolve) => { host.once('exit', () => resolve(true)); setTimeout(() => resolve(false), 5000); });
   ok(exited, 'host encerra sozinho após /api/shutdown');
   const prof = JSON.parse(fs.readFileSync(path.join(dataDir, 'profile.json'), 'utf8'));
-  ok(prof.pages.length === 2 && prof.pages[0].keys['0,0'], 'perfil salvo antes de sair');
-  ok(prof.pages[0].keys['1,0'].icons && prof.pages[0].keys['1,0'].icons[togState] === SVG, 'ícones ficam salvos no perfil');
+  ok(prof.pages.length === 2 && prof.pages[0].keys['3,1'] && !prof.pages[0].keys['0,0'], 'perfil salvo antes de sair (com o botão movido)');
+  ok(prof.pages[1].keys['2,1'] && prof.pages[1].keys['2,1'].icons && prof.pages[1].keys['2,1'].icons[togState] === SVG, 'ícones vão junto quando o botão muda de página');
 
   console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo');
   finish(fails ? 1 : 0);
