@@ -14,7 +14,7 @@ const act = (fn) => async (...a) => { try { await fn(...a); } catch (e) { alert(
 async function load() {
   state = await api('/api/state');
   $('pin').textContent = state.pin;
-  $('urls').textContent = state.urls.join('  ·  ') || '(sem rede local detectada)';
+  $('urls').textContent = [...state.urls, state.localName].filter(Boolean).join('  ·  ') || '(sem rede local detectada)';
   $('cols').value = state.layout.cols;
   $('rows').value = state.layout.rows;
   if (selected && !state.layout.keys.some((k) => k.id === selected)) selected = null;
@@ -507,6 +507,31 @@ $('applyGrid').onclick = act(async () => { await api('/api/grid', { cols: +$('co
 $('openPlugins').onclick = act(() => api('/api/open-plugins', {}));
 $('reload').onclick = act(async () => { await api('/api/reload', {}); await load(); await loadMine(); });
 
+// ---------------- QR code para conectar o celular ----------------
+function showQr() {
+  const sel = $('qrUrl');
+  const opts = [...state.urls.map((u) => ({ u, label: u.replace(/\/$/, '') })),
+    ...(state.localName ? [{ u: state.localName, label: state.localName.replace(/\/$/, '') + ' (nome na rede)' }] : [])];
+  if (!opts.length) return alert('Não achei a rede do PC. Confira se o Wi-Fi ou o cabo está conectado.');
+  const prev = sel.value;
+  sel.textContent = '';
+  for (const o of opts) { const op = document.createElement('option'); op.value = o.u; op.textContent = o.label; sel.appendChild(op); }
+  if (opts.some((o) => o.u === prev)) sel.value = prev;
+  const draw = () => {
+    fbtQR.toCanvas($('qrCanvas'), `${sel.value}#t=${encodeURIComponent(state.token)}`, 8);
+    $('qrHint').textContent = sel.value.includes('.local')
+      ? 'O nome fbtdeck.local funciona no iPhone e no PC; em alguns Android não abre. Se não abrir, use o endereço com números.'
+      : `Também dá para digitar ${sel.value.replace(/\/$/, '')} no navegador do celular e usar o PIN ${state.pin}.`;
+  };
+  sel.onchange = draw;
+  draw();
+  $('qrModal').hidden = false;
+}
+$('qrBtn').onclick = () => state && showQr();
+$('qrClose').onclick = () => ($('qrModal').hidden = true);
+$('qrModal').onclick = (e) => { if (e.target === $('qrModal')) $('qrModal').hidden = true; };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('qrModal').hidden = true; });
+
 // Atualização ao vivo (mesmo canal do celular).
 function live() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
@@ -521,4 +546,4 @@ function live() {
   ws.onclose = () => setTimeout(live, 2000);
 }
 
-load().then(() => { live(); loadSources().catch(() => {}); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });
+load().then(() => { live(); loadSources().catch(() => {}); if (location.hash === '#qr') showQr(); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });

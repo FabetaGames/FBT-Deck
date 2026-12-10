@@ -80,6 +80,7 @@ class TrayApp : ApplicationContext
         ToolStripMenuItem open = new ToolStripMenuItem("Abrir configuração", null, delegate { OpenConfig(); });
         open.Font = new Font(open.Font, FontStyle.Bold);
         menu.Items.Add(open);
+        menu.Items.Add(new ToolStripMenuItem("Conectar celular (QR code)", null, delegate { OpenUrl(ConfigUrl(ReadConfig(dataDir)) + "#qr"); }));
         menu.Items.Add(new ToolStripSeparator());
         phoneItem = new ToolStripMenuItem("No celular: ...", null, delegate { CopyAddress(); });
         phoneItem.ToolTipText = "Clique para copiar o endereço";
@@ -240,7 +241,7 @@ class TrayApp : ApplicationContext
         if (firstRun)
         {
             firstRun = false;
-            OpenConfig();
+            OpenUrl(ConfigUrl(json) + "#qr"); // primeira vez: já mostra o QR code para conectar o celular
         }
         else if (!quiet)
         {

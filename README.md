@@ -92,7 +92,14 @@ Com o Node.js 20+ instalado, rode `node host.js` dentro de `host/`. Nesse modo, 
 
 ### Pelo navegador
 
-Abra no celular o endereço que aparece no ícone do FBT Deck (por exemplo `http://192.168.0.10:3900`) e digite o **PIN**.
+O jeito mais fácil é o **QR code**: no PC, clique em **📱 Conectar celular (QR code)** na configuração (ou no item **Conectar celular** do menu do ícone perto do relógio) e aponte a câmera do celular. O FBT Deck abre **já pareado**, sem digitar PIN nem endereço. Na primeira vez que o programa abre, a janela do QR code já aparece sozinha.
+
+Também dá para digitar o endereço no navegador do celular e usar o **PIN**:
+
+- **`http://fbtdeck.local:3900`:** um nome fixo na rede local, sem número de IP. Funciona no iPhone, no Windows e no Mac; em alguns Android não abre.
+- **`http://192.168.x.x:3900`:** o endereço com números, que funciona em qualquer celular. A configuração mostra o endereço certo e esconde os que não funcionam (como `169.254.x.x`, de placas de rede sem conexão, e os de adaptadores virtuais).
+
+Um endereço `.com` (como `fbtdeck.com`) não serve para isso: ele é procurado na internet, e não no seu PC.
 
 - **Tela cheia (sem a barra de endereço):** no Android, basta tocar na tela; o FBT Deck entra em tela cheia sozinho. Isso pode ser desligado no botão **⚙**, que também tem a opção "Tela cheia agora".
 - **iPhone/iPad:** o Safari não deixa esconder a barra numa página comum. Toque em **Compartilhar → Adicionar à Tela de Início** e abra pelo ícone novo, que abre sem a barra. O botão ⚙ mostra esse passo a passo.

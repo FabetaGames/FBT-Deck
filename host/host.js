@@ -24,6 +24,7 @@ const defaults = {
   language: 'en',
   browserPath: '',            // opcional: caminho do Chrome/Edge para plugins HTML
   sources: {},                // pastas de plugins de outros Stream Decks: { caminho: 'use' | 'ignore' }
+  mdnsName: 'fbtdeck',        // nome na rede local: http://fbtdeck.local:3900 ('' desliga)
 };
 let saved = {};
 try { saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch {}
@@ -127,6 +128,7 @@ const deck = new Deck({ dataDir, pluginDirs: effectiveDirs(), pluginPort: cfg.pl
 const pluginSrv = startPluginServer(deck, cfg, log);
 startPhoneServer(deck, cfg, log, sourceMgr);
 startDiscovery(cfg, log);
+if (cfg.mdnsName) require('./src/mdns').startMdns(cfg.mdnsName, cfg.port, log);
 deck.start();
 sourceMgr.rescan(); // em segundo plano; plugins novos aparecem quando a busca termina
 
