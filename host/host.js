@@ -75,7 +75,13 @@ const sourceMgr = {
   migrate() {
     let changed = false;
     for (const [p, v] of Object.entries(cfg.sources)) {
-      if (typeof v !== 'string') continue;
+      if (typeof v !== 'string') {
+        // Tira da lista "Usar" os que não funcionam no FBT Deck (ex.: protegidos pela loja da Elgato).
+        const bad = new Set(sources.listPluginsIn(p).filter((pl) => pl.status !== 'ok').map((pl) => pl.folder.toLowerCase()));
+        const use = srcUse(p).filter((f) => !bad.has(f.toLowerCase()));
+        if (use.length !== srcUse(p).length) { cfg.sources[p] = { use }; changed = true; }
+        continue;
+      }
       const use = v === 'use' ? sources.listPluginsIn(p).filter((pl) => pl.kind === 'sd' && deck.usageOf(pl.uuid) > 0).map((pl) => pl.folder) : [];
       cfg.sources[p] = { use };
       changed = true;
@@ -109,18 +115,23 @@ const sourceMgr = {
         used: use.has(pl.folder.toLowerCase()),
         usedBy: deck.usageOf(pl.uuid),
       }));
-      return { path: p, vendor: sources.vendorOf(p), sd: c.sd, ulanzi: c.ulanzi, inUse: plugins.filter((x) => x.used).length, plugins };
+      const blocked = plugins.filter((x) => x.status === 'protected').length;
+      return { path: p, vendor: sources.vendorOf(p), sd: c.sd, ulanzi: c.ulanzi, blocked, inUse: plugins.filter((x) => x.used).length, plugins };
     }).filter(Boolean);
     return { items, scanning: this.scanning, running: await sources.runningVendors() };
   },
   // Marca/desmarca "Usar" de um plugin (folder) ou de todos (folder = null).
   setUse(p, folder, use) {
     this.known(p);
-    const avail = sources.listPluginsIn(p).filter((pl) => pl.kind === 'sd').map((pl) => pl.folder);
+    const all = sources.listPluginsIn(p).filter((pl) => pl.kind === 'sd');
+    // Só os que funcionam podem ser marcados; desmarcar vale para qualquer um.
+    const avail = all.filter((pl) => pl.status === 'ok').map((pl) => pl.folder);
     let list = new Set(srcUse(p));
     if (folder == null) list = use ? new Set(avail) : new Set();
     else {
-      if (!avail.includes(folder)) throw new Error('plugin não encontrado');
+      const pl = all.find((x) => x.folder === folder);
+      if (!pl) throw new Error('plugin não encontrado');
+      if (use && pl.status !== 'ok') throw new Error(pl.problem);
       if (use) list.add(folder); else list.delete(folder);
     }
     cfg.sources[p] = { use: [...list].filter((f) => avail.includes(f)) };
@@ -170,6 +181,13 @@ const sourceMgr = {
       }
     }
     return { folder: userPlugins, plugins: [...own, ...borrowed].sort((a, b) => a.name.localeCompare(b.name)) };
+  },
+  // Instala um plugin baixado (.streamDeckPlugin / .zip) na pasta do FBT Deck.
+  async install(buf) {
+    const r = await require('./src/install').installPlugin(buf, userPlugins, { stop: (uuid) => deck.stopPlugin(uuid) });
+    deck.applyPluginDirs(effectiveDirs());
+    log(`Plugin ${r.updated ? 'atualizado' : 'instalado'}: ${r.name} (${r.folder})`);
+    return { ok: true, ...r };
   },
   async remove(folder) {
     if (!/\.(sdPlugin|ulanziPlugin)$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');

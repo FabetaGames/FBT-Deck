@@ -76,7 +76,11 @@ A aba mostra todos os plugins que aparecem na aba Ações, com a versão e em qu
 - **Plugins do FBT Deck** (copiados ou instalados na pasta dele): o botão **Apagar** fecha o plugin e apaga a pasta dele, com confirmação, e avisa se algum botão vai ficar sem ação.
 - **Plugins emprestados** (marcados como "Usar" em Outros plugins): têm a etiqueta *emprestado · Elgato/Mirabox/...* e o botão **Remover**, que só tira o plugin da aba Ações. **Nada é apagado:** o plugin continua intacto na pasta do outro programa, e dá para usar de novo quando quiser.
 
-Os botões **Abrir pasta** e **Recarregar** servem para instalar plugins à mão.
+**Instalar plugin…** instala um plugin que você baixou: escolha o arquivo `.streamDeckPlugin` ou `.zip` (ou arraste o arquivo para a aba). O FBT Deck descompacta na pasta dele e o plugin já aparece na aba Ações. Instalar de novo um plugin que já existe atualiza a versão. Os botões **Abrir pasta** e **Recarregar** continuam servindo para instalar à mão.
+
+### Plugins protegidos
+
+Alguns plugins da loja da Elgato (por exemplo Twitch, Volume Controller e Stream Stickers) vêm com o `manifest.json` criptografado, e só o programa original consegue abrir. Isso pode acontecer com plugins de outras marcas também. O FBT Deck não tenta quebrar essa proteção: esses plugins aparecem com um **🔒 Protegido** em Outros plugins e em Meus plugins, sem os botões Usar e Copiar, e a instalação deles é recusada com uma mensagem explicando o motivo. Ferramentas que não têm botões (como a Icon Library da Elgato) aparecem como **Sem botões**.
 
 ### Ícones dos botões
 

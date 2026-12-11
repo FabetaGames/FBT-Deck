@@ -47,6 +47,15 @@ function sendJSON(res, code, obj) {
   res.end(body);
 }
 
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > max) { reject(new Error('Arquivo grande demais (máximo 500 MB).')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function readBody(req, max = 64 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -115,6 +124,12 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
       // --- configuração: só a partir do próprio PC ---
       if (p === '/config' || p === '/config.js' || p === '/qr.js' || p.startsWith('/api/')) {
         if (!local) { res.writeHead(403); return res.end('Configuração disponível só no próprio PC.'); }
+        // Envio do arquivo do plugin: application/octet-stream (como JSON, o navegador não deixa
+        // outro site mandar esse tipo sem permissão, e o Origin já é conferido em trustedLocal).
+        if (sourceMgr && req.method === 'POST' && p === '/api/myplugins/install') {
+          if (!/^application\/octet-stream/i.test(req.headers['content-type'] || '')) return sendJSON(res, 415, { error: 'use application/octet-stream' });
+          return sendJSON(res, 200, await sourceMgr.install(await readRaw(req, 500 * 1024 * 1024)));
+        }
         if (req.method === 'POST' && !/^application\/json/i.test(req.headers['content-type'] || '')) {
           return sendJSON(res, 415, { error: 'use application/json' });
         }
