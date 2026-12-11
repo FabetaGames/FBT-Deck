@@ -19,11 +19,14 @@ function scanPlugins(dirs, log) {
   const plugins = [];
   const actions = new Map();
   for (const raw of dirs) {
-    const base = path.resolve(expandPath(raw));
+    // Cada item é uma pasta (todos os plugins dela) ou { path, only: [pastas .sdPlugin escolhidas] }.
+    const base = path.resolve(expandPath(typeof raw === 'string' ? raw : raw.path));
+    const only = typeof raw === 'string' ? null : new Set((raw.only || []).map((f) => f.toLowerCase()));
     let entries;
     try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
     for (const e of entries) {
       if (!e.isDirectory() || !/\.sdPlugin$/i.test(e.name)) continue;
+      if (only && !only.has(e.name.toLowerCase())) continue;
       const dir = path.join(base, e.name);
       let manifest;
       try { manifest = readJSON(path.join(dir, 'manifest.json')); } catch (err) {

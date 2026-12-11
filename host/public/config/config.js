@@ -347,28 +347,30 @@ function renderSources() {
     label.innerHTML = '<b></b> <span class="muted"></span>';
     label.querySelector('b').textContent = it.vendor;
     label.querySelector('span').textContent = `${it.sd} plugin(s)` + (it.ulanzi ? ` + ${it.ulanzi} Ulanzi` : '');
-    const sel = document.createElement('select');
-    sel.innerHTML = '<option value="use">Usar direto</option><option value="ignore">Ignorar</option>';
-    sel.value = it.mode;
-    sel.onclick = (e) => e.stopPropagation();
-    sel.onchange = act(async () => { await api('/api/sources/mode', { path: it.path, mode: sel.value }); await load(); await loadSources(); });
-    sum.append(label, sel);
+    const badge = document.createElement('span');
+    badge.className = it.inUse ? 'pill on' : 'pill';
+    badge.textContent = it.inUse ? `${it.inUse} em uso` : 'nenhum em uso';
+    sum.append(label, badge);
     const path = document.createElement('div');
     path.className = 'path';
     path.textContent = it.path;
     const bar = document.createElement('div');
     bar.className = 'bar';
-    const all = document.createElement('button');
-    const missing = it.plugins.filter((p) => p.kind === 'sd' && !p.copied).length;
-    all.textContent = missing ? `Copiar todos (${missing})` : 'Todos já copiados';
-    all.disabled = !missing;
-    all.onclick = act(async () => {
-      if (!confirm(`Copiar ${missing} plugin(s) de ${it.vendor} para o FBT Deck?\n\nDepois disso, esta pasta passa a ser ignorada e os plugins são lidos da pasta do FBT Deck.`)) return;
-      all.disabled = true; all.textContent = 'Copiando…';
-      await api('/api/sources/copy', { path: it.path });
-      await load(); await loadSources(); await loadMine();
-    });
-    bar.appendChild(all);
+    const avail = it.plugins.filter((p) => p.kind === 'sd' && !p.copied);
+    const mk = (text, fn, disabled) => { const b = document.createElement('button'); b.textContent = text; b.disabled = !!disabled; b.onclick = act(fn); return b; };
+    bar.append(
+      mk('Usar todos', async () => { await api('/api/sources/use', { path: it.path, use: true }); await load(); await loadSources(); }, !avail.length || avail.every((p) => p.used)),
+      mk('Não usar nenhum', async () => {
+        const busy = it.plugins.filter((p) => p.used && p.usedBy).reduce((n, p) => n + p.usedBy, 0);
+        if (busy && !confirm(`${busy} botão(ões) usam plugins desta pasta e vão ficar sem ação. Continuar?`)) return;
+        await api('/api/sources/use', { path: it.path, use: false }); await load(); await loadSources();
+      }, !it.inUse),
+      mk(avail.length ? `Copiar todos (${avail.length})` : 'Todos já copiados', async () => {
+        if (!confirm(`Copiar ${avail.length} plugin(s) de ${it.vendor} para o FBT Deck?\n\nEles passam a aparecer em "Meus plugins" e na aba Ações.`)) return;
+        await api('/api/sources/copy', { path: it.path });
+        await load(); await loadSources(); await loadMine();
+      }, !avail.length),
+    );
     d.append(sum, path, bar);
     for (const p of plugins) {
       const row = document.createElement('div');
@@ -377,31 +379,46 @@ function renderSources() {
       nm.className = 'nm';
       nm.textContent = p.name;
       const small = document.createElement('small');
-      small.textContent = [p.version && `v${p.version}`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)'].filter(Boolean).join(' · ');
+      small.textContent = [p.version && `v${p.version}`, p.usedBy && `em ${p.usedBy} botão(ões)`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)'].filter(Boolean).join(' · ');
       nm.appendChild(small);
       nm.title = `${p.name}\n${p.folder}`;
-      let right;
-      if (p.kind !== 'sd') { right = document.createElement('span'); right.className = 'muted'; right.textContent = '—'; }
-      else if (p.copied) { right = document.createElement('span'); right.className = 'done'; right.textContent = '✓ No FBT Deck'; }
-      else {
-        right = document.createElement('button');
-        right.textContent = 'Copiar';
-        right.onclick = act(async () => {
-          right.disabled = true; right.textContent = 'Copiando…';
+      const right = document.createElement('div');
+      right.className = 'acts';
+      if (p.kind !== 'sd') {
+        right.innerHTML = '<span class="muted">—</span>';
+      } else if (p.copied) {
+        right.innerHTML = '<span class="done">✓ No FBT Deck</span>';
+      } else {
+        const use = document.createElement('button');
+        use.className = p.used ? 'toggle on' : 'toggle';
+        use.textContent = p.used ? '✓ Usando' : 'Usar';
+        use.title = p.used ? 'Clique para deixar de usar (sai da aba Ações)' : 'Mostra as ações deste plugin na aba Ações, sem copiar';
+        use.onclick = act(async () => {
+          if (p.used && p.usedBy && !confirm(`"${p.name}" está em ${p.usedBy} botão(ões), que vão ficar sem ação. Deixar de usar?`)) return;
+          use.disabled = true;
+          await api('/api/sources/use', { path: it.path, plugin: p.folder, use: !p.used });
+          await load(); await loadSources();
+        });
+        const copy = document.createElement('button');
+        copy.textContent = 'Copiar';
+        copy.title = 'Traz o plugin para a pasta do FBT Deck (continua funcionando sem o outro programa)';
+        copy.onclick = act(async () => {
+          copy.disabled = true; copy.textContent = 'Copiando…';
           await api('/api/sources/copy', { path: it.path, plugin: p.folder });
           await load(); await loadSources(); await loadMine();
         });
+        right.append(use, copy);
       }
       row.append(pluginIcon(p.icon), nm, right);
       d.appendChild(row);
     }
     list.appendChild(d);
   }
-  const used = new Set(r.items.filter((i) => i.mode === 'use').map((i) => i.vendor));
+  const used = new Set(r.items.filter((i) => i.inUse).map((i) => i.vendor));
   const clash = r.running.filter((v) => used.has(v));
   $('srcWarn').hidden = !clash.length;
   $('srcWarn').textContent = clash.length
-    ? `${clash.join(' e ')} está aberto agora. Feche esse programa enquanto usa o FBT Deck, senão os plugins das pastas em "Usar direto" rodam duas vezes.`
+    ? `${clash.join(' e ')} está aberto agora. Feche esse programa enquanto usa o FBT Deck, senão os plugins marcados como "Usar" rodam duas vezes.`
     : '';
 }
 $('srcFilter').oninput = renderSources;

@@ -43,10 +43,16 @@ Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e sã
 
 Ao abrir, o FBT Deck procura sozinho as pastas de plugins de outros softwares de Stream Deck instalados no PC (Elgato Stream Deck, Mirabox Stream Dock, Ulanzi Studio, AJAZZ...). Eles aparecem na aba **Outros plugins**, à direita da configuração, separados por software e com uma busca por nome.
 
-- **Usar direto** (é o padrão) ou **Ignorar**, para cada pasta. "Usar direto" lê os plugins de lá, sem copiar nada, e o que você instalar pelo outro programa já aparece no FBT Deck.
-- **Copiar**, plugin por plugin, ou **Copiar todos**: traz os plugins para a pasta do FBT Deck. Eles continuam funcionando mesmo se você desinstalar o outro programa. Os que já foram copiados aparecem com ✓.
+A aba **Ações** mostra só os seus plugins e os que você escolher aqui. Cada plugin tem dois botões:
 
-Usar a mesma pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes. A aba avisa quando detecta isso.
+- **Usar:** o plugin aparece na aba Ações, usado direto da pasta do outro programa, sem copiar nada. Clique de novo (**✓ Usando**) para deixar de usar.
+- **Copiar:** traz o plugin para a pasta do FBT Deck. Ele passa a aparecer em **Meus plugins** e continua funcionando mesmo se você desinstalar o outro programa.
+
+Em cada software também há os botões **Usar todos**, **Não usar nenhum** e **Copiar todos**.
+
+Usar direto da pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes. A aba avisa quando detecta isso.
+
+Na atualização da versão 0.4, os plugins que algum botão já usa ficam marcados como "Usar" sozinhos, para nada quebrar. Os outros ficam desmarcados.
 
 Plugins no formato próprio da Ulanzi (`.ulanziPlugin`) são listados, mas ainda não rodam.
 

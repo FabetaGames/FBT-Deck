@@ -194,9 +194,9 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
           return sendJSON(res, 200, { ok: true });
         }
         if (sourceMgr && req.method === 'GET' && p === '/api/sources') return sendJSON(res, 200, await sourceMgr.list());
-        if (sourceMgr && req.method === 'POST' && p === '/api/sources/mode') {
+        if (sourceMgr && req.method === 'POST' && p === '/api/sources/use') {
           const b = await readBody(req);
-          sourceMgr.setMode(String(b.path), String(b.mode));
+          sourceMgr.setUse(String(b.path), b.plugin == null ? null : String(b.plugin), !!b.use);
           return sendJSON(res, 200, { ok: true });
         }
         if (sourceMgr && req.method === 'POST' && p === '/api/sources/copy') {

@@ -230,34 +230,47 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   for (let i = 0; i < 20 && src.scanning; i++) { await sleep(250); src = await getJ('/api/sources'); }
   const el = src.items.find((i) => i.vendor === 'Elgato Stream Deck');
   const ul = src.items.find((i) => i.vendor === 'Ulanzi Studio');
-  ok(el && el.sd === 2 && el.mode === 'use', 'acha a pasta da Elgato e passa a usar direto');
-  ok(el && el.plugins.length === 2 && el.plugins.some((p) => p.name === 'Segundo plugin' && p.version === '2.1' && !p.copied), 'lista cada plugin da pasta (nome, versão)');
+  ok(el && el.sd === 2 && el.inUse === 0, 'acha a pasta da Elgato, com nenhum plugin em uso no começo');
+  ok(el && el.plugins.length === 2 && el.plugins.some((p) => p.name === 'Segundo plugin' && p.version === '2.1' && !p.copied && !p.used), 'lista cada plugin da pasta (nome, versão)');
   ok(ul && ul.ulanzi === 1 && ul.sd === 0, 'acha a pasta da Ulanzi (formato próprio contado à parte)');
   ok(!src.items.some((i) => /node_modules/.test(i.path)), 'pula pastas irrelevantes (node_modules)');
-  const hasAct = async () => (await getJ('/api/state')).plugins.some((p) => p.actions.some((a) => a.uuid === 'com.fake.vendor.act'));
-  ok(await hasAct(), 'ação do plugin externo aparece na lista');
+  const actsOf = async () => (await getJ('/api/state')).plugins.flatMap((p) => p.actions.map((a) => a.uuid));
+  const hasAct = async () => (await actsOf()).includes('com.fake.vendor.act');
+  ok(!(await hasAct()) && !(await actsOf()).includes('com.fake.two.a'), 'aba Ações NÃO mostra plugins de outros Stream Decks que não foram escolhidos');
+
+  ok((await post('/api/sources/use', { path: el.path, plugin: 'com.fake.vendor.sdPlugin', use: true })).ok, 'marca "Usar" em um plugin');
+  ok(await hasAct() && !(await actsOf()).includes('com.fake.two.a'), 'só o plugin escolhido aparece na aba Ações');
+  ok((await post('/api/sources/use', { path: el.path, plugin: 'nao.existe.sdPlugin', use: true })).status === 400, 'recusa "Usar" em plugin que não existe');
 
   ws.send(JSON.stringify({ type: 'page', page: 0 }));
   await sleep(300);
   ok((await post('/api/key', { id: '2,1', action: 'com.fake.vendor.act' })).ok, 'tecla com ação do plugin externo');
   await sleep(1200);
   ok(keys['2,1'].title === 'Externo:true', 'plugin roda direto da pasta do outro software');
+  src = await getJ('/api/sources');
+  ok(src.items.find((i) => i.path === el.path).plugins.find((p) => p.folder === 'com.fake.vendor.sdPlugin').usedBy === 1, 'mostra em quantos botões o plugin é usado');
 
-  ok((await post('/api/sources/mode', { path: el.path, mode: 'ignore' })).ok, 'marca a pasta como "ignorar"');
+  ok((await post('/api/sources/use', { path: el.path, use: true })).ok, '"Usar todos"');
+  ok((await actsOf()).includes('com.fake.two.a'), 'todos os plugins da pasta aparecem');
+  ok((await post('/api/sources/use', { path: el.path, use: false })).ok, '"Não usar nenhum"');
   await sleep(300);
-  ok(!(await hasAct()), 'ação some ao ignorar a pasta');
+  ok(!(await hasAct()) && !(await actsOf()).includes('com.fake.two.a'), 'nenhum aparece depois de "Não usar nenhum"');
+  await post('/api/sources/use', { path: el.path, plugin: 'com.fake.vendor.sdPlugin', use: true });
 
   const one = await (await post('/api/sources/copy', { path: el.path, plugin: 'com.fake.vendor.sdPlugin' })).json();
   ok(one.copied === 1 && fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.vendor.sdPlugin', 'manifest.json')) &&
     !fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), 'copia só UM plugin escolhido');
   ok((await post('/api/sources/copy', { path: el.path, plugin: '../../x.sdPlugin' })).status === 400, 'recusa copiar caminho estranho');
+  src = await getJ('/api/sources');
+  ok(src.items.find((i) => i.path === el.path).inUse === 0 && await hasAct(), 'depois de copiar, o plugin vem da pasta do FBT Deck (sai do "Usar")');
   const cp = await (await post('/api/sources/copy', { path: el.path })).json();
   ok(cp.copied === 1 && cp.skipped === 1 && fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), '"copiar todos" traz só o que faltava');
-  ok(await hasAct(), 'ação volta, agora lida da pasta do FBT Deck');
+  ok((await actsOf()).includes('com.fake.two.a'), 'plugins copiados aparecem na aba Ações');
   src = await getJ('/api/sources');
-  ok(src.items.find((i) => i.path === el.path).mode === 'ignore', 'pasta original fica ignorada depois de copiar');
   ok(Array.isArray(src.running), 'informa softwares de Stream Deck abertos');
   ok(src.items.find((i) => i.path === el.path).plugins.every((p) => p.copied), 'plugins copiados aparecem marcados');
+  const savedCfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
+  ok(typeof savedCfg.sources[el.path] === 'object' && Array.isArray(savedCfg.sources[el.path].use), 'escolhas ficam salvas no config.json');
 
   // ---------- meus plugins: listar e apagar ----------
   let mine = await getJ('/api/myplugins');

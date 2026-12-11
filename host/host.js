@@ -23,7 +23,7 @@ const defaults = {
   pluginDirs: [userPlugins, path.join(__dirname, 'plugins')], // a primeira é a do usuário
   language: 'en',
   browserPath: '',            // opcional: caminho do Chrome/Edge para plugins HTML
-  sources: {},                // pastas de plugins de outros Stream Decks: { caminho: 'use' | 'ignore' }
+  sources: {},                // outros Stream Decks: { pasta: { use: [plugins .sdPlugin escolhidos] } }
   mdnsName: 'fbtdeck',        // nome na rede local: http://fbtdeck.local:3900 ('' desliga)
 };
 let saved = {};
@@ -44,48 +44,103 @@ const log = (m) => console.log(`${new Date().toTimeString().slice(0, 8)} ${m}`);
 
 cfg.userPlugins = userPlugins;
 
-// Pastas usadas: as do FBT Deck primeiro (têm prioridade) e depois as de outros Stream Decks.
+// Plugins de outros Stream Decks: cfg.sources[pasta] = { use: [pastas .sdPlugin escolhidas] }.
+// Só os escolhidos (e os da pasta do FBT Deck) aparecem na aba Ações.
+// Valores antigos: 'use' (pasta inteira, migrado depois de iniciar) e 'ignore'.
+const srcUse = (p) => {
+  const v = cfg.sources[p];
+  return v && typeof v === 'object' && Array.isArray(v.use) ? v.use : [];
+};
 const effectiveDirs = () => [
   ...cfg.pluginDirs,
-  ...Object.entries(cfg.sources).filter(([p, mode]) => mode === 'use' && fs.existsSync(p)).map(([p]) => p),
+  ...Object.entries(cfg.sources).map(([p, v]) => {
+    if (!fs.existsSync(p)) return null;
+    if (v === 'use') return p; // formato antigo: até migrar
+    return srcUse(p).length ? { path: p, only: srcUse(p) } : null;
+  }).filter(Boolean),
 ];
 
 // Gerencia as pastas de plugins de outros softwares (Elgato, Mirabox, Ulanzi...).
 const sourceMgr = {
   scanning: false,
   found: [],
+  known(p) { if (!(p in cfg.sources)) throw new Error('pasta desconhecida'); },
+  // Converte o formato antigo: mantém marcados só os plugins que algum botão usa.
+  migrate() {
+    let changed = false;
+    for (const [p, v] of Object.entries(cfg.sources)) {
+      if (typeof v !== 'string') continue;
+      const use = v === 'use' ? sources.listPluginsIn(p).filter((pl) => pl.kind === 'sd' && deck.usageOf(pl.uuid) > 0).map((pl) => pl.folder) : [];
+      cfg.sources[p] = { use };
+      changed = true;
+    }
+    if (changed) { saveCfg(); deck.applyPluginDirs(effectiveDirs()); }
+  },
   async rescan() {
     if (this.scanning) return;
     this.scanning = true;
     try {
       this.found = await sources.findPluginFolders({ exclude: [userPlugins, ...cfg.pluginDirs] });
       let added = 0;
-      for (const f of this.found) if (!(f.path in cfg.sources)) { cfg.sources[f.path] = 'use'; added++; }
+      for (const f of this.found) if (!(f.path in cfg.sources)) { cfg.sources[f.path] = { use: [] }; added++; }
       if (added) {
         log(`${added} pasta(s) de plugins de outros Stream Decks encontrada(s)`);
         saveCfg();
-        deck.applyPluginDirs(effectiveDirs());
       }
     } catch (e) { log(`Busca de plugins falhou: ${e.message}`); }
     this.scanning = false;
   },
   async list() {
-    const mineFolders = new Set(sources.listPluginsIn(userPlugins).flatMap((p) => [p.folder.toLowerCase(), p.uuid.toLowerCase()]));
-    const items = Object.entries(cfg.sources).map(([p, mode]) => {
+    const mine = sources.listPluginsIn(userPlugins);
+    const mineKeys = new Set(mine.flatMap((p) => [p.folder.toLowerCase(), p.uuid.toLowerCase()]));
+    const items = Object.keys(cfg.sources).map((p) => {
       const c = sources.countPlugins(p);
       if (!c) return null;
+      const use = new Set(srcUse(p).map((f) => f.toLowerCase()));
       const plugins = sources.listPluginsIn(p).map((pl) => ({
-        ...pl, copied: mineFolders.has(pl.folder.toLowerCase()) || mineFolders.has(pl.uuid.toLowerCase()),
+        ...pl,
+        copied: mineKeys.has(pl.folder.toLowerCase()) || mineKeys.has(pl.uuid.toLowerCase()),
+        used: use.has(pl.folder.toLowerCase()),
+        usedBy: deck.usageOf(pl.uuid),
       }));
-      return { path: p, vendor: sources.vendorOf(p), mode, sd: c.sd, ulanzi: c.ulanzi, plugins };
+      return { path: p, vendor: sources.vendorOf(p), sd: c.sd, ulanzi: c.ulanzi, inUse: plugins.filter((x) => x.used).length, plugins };
     }).filter(Boolean);
     return { items, scanning: this.scanning, running: await sources.runningVendors() };
   },
+  // Marca/desmarca "Usar" de um plugin (folder) ou de todos (folder = null).
+  setUse(p, folder, use) {
+    this.known(p);
+    const avail = sources.listPluginsIn(p).filter((pl) => pl.kind === 'sd').map((pl) => pl.folder);
+    let list = new Set(srcUse(p));
+    if (folder == null) list = use ? new Set(avail) : new Set();
+    else {
+      if (!avail.includes(folder)) throw new Error('plugin não encontrado');
+      if (use) list.add(folder); else list.delete(folder);
+    }
+    cfg.sources[p] = { use: [...list].filter((f) => avail.includes(f)) };
+    saveCfg();
+    deck.applyPluginDirs(effectiveDirs());
+  },
+  // Depois de copiar, o plugin passa a vir da pasta do FBT Deck: tira da lista "Usar".
+  dropUse(p, folders) {
+    const drop = new Set(folders.map((f) => f.toLowerCase()));
+    cfg.sources[p] = { use: srcUse(p).filter((f) => !drop.has(f.toLowerCase())) };
+    saveCfg();
+  },
   async copyOne(p, folder) {
-    if (!(p in cfg.sources)) throw new Error('pasta desconhecida');
+    this.known(p);
     const r = await sources.copyOnePlugin(p, folder, userPlugins);
+    this.dropUse(p, [folder]);
     deck.applyPluginDirs(effectiveDirs());
     log(`Copiado ${folder} de ${p}`);
+    return r;
+  },
+  async copy(p) {
+    this.known(p);
+    const r = await sources.copyPlugins(p, userPlugins);
+    this.dropUse(p, sources.listPluginsIn(p).map((pl) => pl.folder));
+    deck.applyPluginDirs(effectiveDirs());
+    log(`Copiados ${r.copied} plugin(s) de ${p} (${r.skipped} já existiam)`);
     return r;
   },
   // Plugins na pasta do FBT Deck (os que dá para apagar).
@@ -107,21 +162,6 @@ const sourceMgr = {
     log(`Plugin apagado: ${folder}`);
     return { ok: true, usedBy: deck.usageOf(info.uuid) };
   },
-  setMode(p, mode) {
-    if (!(p in cfg.sources) || !['use', 'ignore'].includes(mode)) throw new Error('pasta desconhecida');
-    cfg.sources[p] = mode;
-    saveCfg();
-    deck.applyPluginDirs(effectiveDirs());
-  },
-  async copy(p) {
-    if (!(p in cfg.sources)) throw new Error('pasta desconhecida');
-    const r = await sources.copyPlugins(p, userPlugins);
-    cfg.sources[p] = 'ignore'; // agora os plugins vivem na pasta do FBT Deck
-    saveCfg();
-    deck.applyPluginDirs(effectiveDirs());
-    log(`Copiados ${r.copied} plugin(s) de ${p} (${r.skipped} já existiam)`);
-    return r;
-  },
 };
 
 const deck = new Deck({ dataDir, pluginDirs: effectiveDirs(), pluginPort: cfg.pluginPort, language: cfg.language, log });
@@ -130,6 +170,7 @@ startPhoneServer(deck, cfg, log, sourceMgr);
 startDiscovery(cfg, log);
 if (cfg.mdnsName) require('./src/mdns').startMdns(cfg.mdnsName, cfg.port, log);
 deck.start();
+sourceMgr.migrate();
 sourceMgr.rescan(); // em segundo plano; plugins novos aparecem quando a busca termina
 
 let closing = false;
