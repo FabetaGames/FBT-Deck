@@ -346,7 +346,7 @@ function renderSources() {
     const label = document.createElement('div');
     label.innerHTML = '<b></b> <span class="muted"></span>';
     label.querySelector('b').textContent = it.vendor;
-    label.querySelector('span').textContent = `${it.sd} plugin(s)` + (it.ulanzi ? ` + ${it.ulanzi} Ulanzi` : '');
+    label.querySelector('span').textContent = `${it.sd} plugin(s)` + (it.ulanzi ? ` + ${it.ulanzi} Ulanzi` : '') + (it.blocked ? ` · 🔒 ${it.blocked} protegido(s)` : '');
     const badge = document.createElement('span');
     badge.className = it.inUse ? 'pill on' : 'pill';
     badge.textContent = it.inUse ? `${it.inUse} em uso` : 'nenhum em uso';
@@ -356,7 +356,7 @@ function renderSources() {
     path.textContent = it.path;
     const bar = document.createElement('div');
     bar.className = 'bar';
-    const avail = it.plugins.filter((p) => p.kind === 'sd' && !p.copied);
+    const avail = it.plugins.filter((p) => p.kind === 'sd' && !p.copied && p.status === 'ok');
     const mk = (text, fn, disabled) => { const b = document.createElement('button'); b.textContent = text; b.disabled = !!disabled; b.onclick = act(fn); return b; };
     bar.append(
       mk('Usar todos', async () => { await api('/api/sources/use', { path: it.path, use: true }); await load(); await loadSources(); await loadMine(); }, !avail.length || avail.every((p) => p.used)),
@@ -379,13 +379,21 @@ function renderSources() {
       nm.className = 'nm';
       nm.textContent = p.name;
       const small = document.createElement('small');
-      small.textContent = [p.version && `v${p.version}`, p.usedBy && `em ${p.usedBy} botão(ões)`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)'].filter(Boolean).join(' · ');
+      const blocked = p.kind === 'sd' && p.status !== 'ok';
+      small.textContent = [p.version && `v${p.version}`, p.usedBy && `em ${p.usedBy} botão(ões)`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)', blocked && p.problem].filter(Boolean).join(' · ');
       nm.appendChild(small);
-      nm.title = `${p.name}\n${p.folder}`;
+      nm.title = `${p.name}\n${p.folder}` + (blocked ? `\n\n${p.problem}` : '');
       const right = document.createElement('div');
       right.className = 'acts';
+      if (blocked) row.classList.add('off');
       if (p.kind !== 'sd') {
         right.innerHTML = '<span class="muted">—</span>';
+      } else if (blocked) {
+        const s = document.createElement('span');
+        s.className = 'lock';
+        s.textContent = p.status === 'protected' ? '🔒 Protegido' : p.status === 'noactions' ? 'Sem botões' : '⚠ Não funciona';
+        s.title = p.problem;
+        right.appendChild(s);
       } else if (p.copied) {
         right.innerHTML = '<span class="done">✓ No FBT Deck</span>';
       } else {
@@ -429,7 +437,7 @@ async function loadMine() {
   const list = $('mineList');
   list.textContent = '';
   if (!r.plugins.length) {
-    list.innerHTML = '<p class="muted">Nenhum plugin ainda. Na aba <b>Outros plugins</b>, use ou copie os da Elgato, Mirabox etc., ou coloque pastas <code>.sdPlugin</code> em <b>Abrir pasta</b>.</p>';
+    list.innerHTML = '<p class="muted">Nenhum plugin ainda. Clique em <b>Instalar plugin…</b> para escolher um arquivo baixado, ou use/copie os da Elgato, Mirabox etc. na aba <b>Outros plugins</b>.</p>';
     return;
   }
   for (const p of r.plugins) {
@@ -455,8 +463,18 @@ async function loadMine() {
       tag.title = 'Usado direto da pasta do outro programa, sem cópia';
       nm.appendChild(tag);
     }
+    const blocked = p.kind === 'sd' && p.status !== 'ok';
+    if (blocked) {
+      row.classList.add('off');
+      const tag = document.createElement('span');
+      tag.className = 'pill lockp';
+      tag.style.marginLeft = '6px';
+      tag.textContent = p.status === 'protected' ? '🔒 protegido' : p.status === 'noactions' ? 'sem botões' : '⚠ não funciona';
+      tag.title = p.problem;
+      nm.appendChild(tag);
+    }
     const small = document.createElement('small');
-    small.textContent = [p.version && `v${p.version}`, p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão', p.kind === 'ulanzi' && 'formato Ulanzi'].filter(Boolean).join(' · ');
+    small.textContent = [p.version && `v${p.version}`, !blocked && (p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão'), p.kind === 'ulanzi' && 'formato Ulanzi', blocked && p.problem].filter(Boolean).join(' · ');
     nm.appendChild(small);
     let btn = document.createElement('button');
     if (p.bundled) {
@@ -489,6 +507,31 @@ async function loadMine() {
     list.appendChild(row);
   }
 }
+
+// Instalar um plugin baixado (.streamDeckPlugin / .zip): pelo botão ou arrastando para a aba.
+async function installFile(file) {
+  const msg = $('installMsg');
+  msg.hidden = false;
+  msg.textContent = `Instalando ${file.name}…`;
+  try {
+    const r = await fetch('/api/myplugins/install', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    const j = await r.json().catch(() => ({ error: r.statusText }));
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    msg.textContent = `✓ ${j.name}${j.version ? ' v' + j.version : ''} ${j.updated ? 'atualizado' : 'instalado'} (${j.actions} ação(ões)). Já aparece na aba Ações.`;
+    setTimeout(() => { msg.hidden = true; }, 8000);
+    await load(); await loadMine(); if (lastSources) await loadSources();
+  } catch (e) {
+    msg.hidden = true;
+    alert(`Não foi possível instalar "${file.name}".\n\n${e.message}`);
+  }
+}
+$('installPlugin').onclick = () => $('installFile').click();
+$('installFile').onchange = () => {
+  const f = $('installFile').files[0];
+  $('installFile').value = '';
+  if (f) installFile(f);
+};
+dropTarget($('tabMine'), installFile);
 
 $('rescan').onclick = act(async () => {
   $('srcStatus').textContent = 'Procurando…';

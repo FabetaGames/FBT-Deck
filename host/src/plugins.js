@@ -9,12 +9,59 @@ function readJSON(file) {
   return JSON.parse(t);
 }
 
+// Lê o manifest.json e diz se dá para usar:
+//  ok        → JSON válido com ações
+//  noactions → JSON válido, mas sem botões (ex.: Icon Library da Elgato)
+//  protected → criptografado pela loja do fabricante (ex.: "ELGATO\x01..." da Elgato Marketplace);
+//              só o programa original consegue abrir. O FBT Deck não tenta quebrar essa proteção.
+//  invalid   → texto com erro de JSON
+//  missing   → pasta sem manifest.json (sobras de desinstalação, por exemplo)
+function inspectManifestBuffer(buf) {
+  if (!buf) return { status: 'missing' };
+  let t = buf.toString('utf8');
+  if (t.charCodeAt(0) === 0xfeff) t = t.slice(1);
+  try {
+    const m = JSON.parse(t);
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return { status: 'invalid', error: 'manifest não é um objeto JSON' };
+    const has = Array.isArray(m.Actions) && m.Actions.some((a) => a && a.UUID);
+    return { status: has ? 'ok' : 'noactions', manifest: m };
+  } catch (err) {
+    // Assinatura em maiúsculas seguida de bytes binários: formato fechado de uma loja (ELGATO, etc.).
+    const head = buf.subarray(0, 32).toString('latin1');
+    const magic = /^([A-Z][A-Z0-9_]{2,15})[\x00-\x1f\x7f-\xff]/.exec(head);
+    const sample = buf.subarray(0, 1024);
+    let bin = 0;
+    for (const b of sample) if (b === 0 || (b < 32 && b !== 9 && b !== 10 && b !== 13)) bin++;
+    if (magic || bin > sample.length * 0.02) {
+      const w = magic ? magic[1] : '';
+      return { status: 'protected', by: w ? w[0] + w.slice(1).toLowerCase() : '' };
+    }
+    return { status: 'invalid', error: err.message };
+  }
+}
+function inspectManifest(dir) {
+  let buf = null;
+  try { buf = fs.readFileSync(path.join(dir, 'manifest.json')); } catch {}
+  return inspectManifestBuffer(buf);
+}
+// Texto explicando por que um plugin não funciona no FBT Deck (null se funciona).
+function statusText(info, vendor) {
+  switch (info.status) {
+    case 'protected': return `Protegido ${(info.by || vendor) ? 'pela ' + (info.by || vendor) : 'pelo fabricante'}: o manifest vem criptografado e só funciona no programa original.`;
+    case 'noactions': return 'Não tem botões (é uma ferramenta do programa original).';
+    case 'invalid': return `manifest.json com erro: ${info.error}`;
+    case 'missing': return 'Pasta sem manifest.json (sobra de um plugin desinstalado).';
+    default: return null;
+  }
+}
+
 function expandPath(p) {
   return p
     .replace(/%([^%]+)%/g, (_, v) => process.env[v] || '')
     .replace(/^~(?=$|[\\/])/, require('os').homedir());
 }
 
+const warned = new Set();
 function scanPlugins(dirs, log) {
   const plugins = [];
   const actions = new Map();
@@ -28,14 +75,16 @@ function scanPlugins(dirs, log) {
       if (!e.isDirectory() || !/\.sdPlugin$/i.test(e.name)) continue;
       if (only && !only.has(e.name.toLowerCase())) continue;
       const dir = path.join(base, e.name);
-      let manifest;
-      try { manifest = readJSON(path.join(dir, 'manifest.json')); } catch (err) {
-        log(`manifest inválido em ${dir}: ${err.message}`);
+      const info = inspectManifest(dir);
+      if (info.status !== 'ok' && info.status !== 'noactions') {
+        // Avisa uma vez só por pasta (a lista é relida a cada mudança).
+        if (!warned.has(dir)) { warned.add(dir); log(`${e.name}: ${statusText(info)}`); }
         continue;
       }
+      const manifest = info.manifest;
       const uuid = manifest.UUID || e.name.replace(/\.sdPlugin$/i, '');
       if (plugins.some((p) => p.uuid === uuid)) continue; // a primeira pasta tem prioridade
-      const plugin = { idx: plugins.length, uuid, dir, manifest, name: manifest.Name || uuid, actions: [], builtin: uuid === 'fbtdeck.builtin' };
+      const plugin = { idx: plugins.length, uuid, dir, manifest, name: (typeof manifest.Name === 'string' && manifest.Name.trim()) || uuid, actions: [], builtin: uuid === 'fbtdeck.builtin' };
       for (const a of manifest.Actions || []) {
         if (!a.UUID) continue;
         const states = Array.isArray(a.States) && a.States.length ? a.States : [{}];
@@ -88,4 +137,4 @@ function safeJoin(root, rel) {
   return full.startsWith(r) ? full : null;
 }
 
-module.exports = { scanPlugins, resolveCode, resolveImage, safeJoin, readJSON, expandPath };
+module.exports = { inspectManifest, inspectManifestBuffer, statusText, scanPlugins, resolveCode, resolveImage, safeJoin, readJSON, expandPath };

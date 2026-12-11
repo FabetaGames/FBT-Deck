@@ -86,6 +86,8 @@ async function copyPlugins(src, dest) {
   let copied = 0, skipped = 0;
   for (const e of await fs.promises.readdir(src, { withFileTypes: true })) {
     if (!e.isDirectory() || !/\.sdPlugin$/i.test(e.name)) continue;
+    // Protegidos, sem manifest ou sem botões não funcionam no FBT Deck: não adianta copiar.
+    if (require('./plugins').inspectManifest(path.join(src, e.name)).status !== 'ok') { skipped++; continue; }
     const to = path.join(dest, e.name);
     if (fs.existsSync(to)) { skipped++; continue; }
     await fs.promises.cp(path.join(src, e.name), to, { recursive: true, errorOnExist: false, force: false });
@@ -107,8 +109,21 @@ function pluginIcon(dir, rel) {
     return `data:${ICON_MIME[path.extname(file).toLowerCase()] || 'image/png'};base64,${fs.readFileSync(file).toString('base64')}`;
   } catch { return null; }
 }
+// Nome para mostrar quando o manifest não pode ser lido: tenta o en.json (traduções da Elgato
+// costumam ter "Name") e, se não tiver, usa a última parte do UUID ("com.elgato.volume-controller" → "Volume Controller").
+const GENERIC = new Set(['com', 'br', 'net', 'org', 'io', 'deck', 'streamdeck', 'streamdock', 'sdplugin', 'plugin']);
+function fallbackName(full, id) {
+  try {
+    const { readJSON } = require('./plugins');
+    const n = readJSON(path.join(full, 'en.json')).Name;
+    if (typeof n === 'string' && n.trim()) return n.trim();
+  } catch {}
+  const parts = id.split('.').filter((x) => x && !GENERIC.has(x.toLowerCase()));
+  const w = (parts.length ? parts[parts.length - 1] : id).replace(/[-_]+/g, ' ');
+  return w.replace(/\b\w/g, (c) => c.toUpperCase());
+}
 function listPluginsIn(dir) {
-  const { readJSON } = require('./plugins');
+  const { inspectManifest, statusText } = require('./plugins');
   const out = [];
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
@@ -116,17 +131,22 @@ function listPluginsIn(dir) {
     if (!e.isDirectory() || !PLUGIN_RE.test(e.name)) continue;
     const full = path.join(dir, e.name);
     const kind = /\.sdPlugin$/i.test(e.name) ? 'sd' : 'ulanzi';
-    let m = {};
-    try { m = readJSON(path.join(full, 'manifest.json')); } catch {}
+    const info = inspectManifest(full);
+    const m = info.manifest || {};
+    const id = e.name.replace(PLUGIN_RE, '');
     const act0 = (m.Actions || [])[0] || {};
     out.push({
       folder: e.name, kind,
-      uuid: m.UUID || e.name.replace(PLUGIN_RE, ''),
-      name: m.Name || e.name.replace(PLUGIN_RE, ''),
+      uuid: m.UUID || id,
+      name: (typeof m.Name === 'string' && m.Name.trim()) || fallbackName(full, id),
       version: m.Version || '',
       author: m.Author || '',
       actions: (m.Actions || []).length,
       icon: pluginIcon(full, m.Icon) || pluginIcon(full, act0.Icon),
+      // ok | noactions | protected | invalid | missing (ver inspectManifest)
+      status: info.status,
+      protectedBy: info.status === 'protected' ? (info.by || vendorOf(dir)) : undefined,
+      problem: statusText(info, vendorOf(dir)) || undefined,
     });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -137,6 +157,9 @@ async function copyOnePlugin(src, folder, dest) {
   if (!/\.sdPlugin$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');
   const from = path.join(src, folder);
   if (!fs.existsSync(path.join(from, 'manifest.json'))) throw new Error('plugin não encontrado');
+  const { inspectManifest, statusText } = require('./plugins');
+  const info = inspectManifest(from);
+  if (info.status !== 'ok') throw new Error(statusText(info, vendorOf(src)));
   const to = path.join(dest, folder);
   if (fs.existsSync(to)) return { copied: 0, skipped: 1 };
   await fs.promises.mkdir(dest, { recursive: true });
