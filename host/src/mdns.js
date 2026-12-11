@@ -89,7 +89,7 @@ function startMdns(hostname, port, log) {
         try { sock.addMembership(GROUP, a.address); joined++; } catch {}
       }
     if (!joined) try { sock.addMembership(GROUP); } catch {}
-    log(`Também em: http://${fqdn}:${port}/ (iPhone, Windows e Mac; Android depende da versão)`);
+    log(`Nome na rede ativo: ${fqdn}`);
   });
   return sock;
 }

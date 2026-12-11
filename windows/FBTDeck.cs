@@ -164,10 +164,15 @@ class TrayApp : ApplicationContext
         return best;
     }
 
+    // Endereço para o celular: sem ":porta" quando o FBT Deck conseguiu usar a porta 80.
     string PhoneUrl()
     {
         string ip = LanIp();
-        return ip == null ? null : "http://" + ip + ":" + Port(ReadConfig(dataDir)) + "/";
+        if (ip == null) return null;
+        string status = "";
+        try { status = File.ReadAllText(Path.Combine(dataDir, "status.json"), Encoding.UTF8); } catch { }
+        string port = JsonValue(status, "phonePort", Port(ReadConfig(dataDir)));
+        return "http://" + ip + (port == "80" ? "" : ":" + port) + "/";
     }
 
     // ---------------- host (node.exe) ----------------

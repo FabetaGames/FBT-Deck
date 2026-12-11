@@ -118,8 +118,10 @@ O jeito mais fácil é o **QR code**: no PC, clique em **📱 Conectar celular (
 
 Também dá para digitar o endereço no navegador do celular e usar o **PIN**:
 
-- **`http://fbtdeck.local:3900`:** um nome fixo na rede local, sem número de IP. Funciona no iPhone, no Windows e no Mac; em alguns Android não abre.
-- **`http://192.168.x.x:3900`:** o endereço com números, que funciona em qualquer celular. A configuração mostra o endereço certo e esconde os que não funcionam (como `169.254.x.x`, de placas de rede sem conexão, e os de adaptadores virtuais).
+- **`http://192.168.x.x/`:** o endereço com números, que funciona em qualquer celular. A configuração mostra o endereço certo e esconde os que não funcionam (como `169.254.x.x`, de placas de rede sem conexão, e os de adaptadores virtuais).
+- **`http://fbtdeck.local/`:** um nome fixo na rede local, sem número de IP. Funciona no iPhone, no Windows e no Mac. O navegador do Android não abre endereços `.local`: no Android, use o QR code ou o app.
+
+O FBT Deck responde na porta 80, a porta padrão da web, por isso o endereço não precisa de `:3900`. Se outro programa do PC já usar a porta 80 (um servidor web, por exemplo), o FBT Deck avisa no log e os endereços continuam com `:3900`, que sempre funciona. Para desligar a porta 80, use `"webPort": 0` no `config.json`.
 
 Um endereço `.com` (como `fbtdeck.com`) não serve para isso: ele é procurado na internet, e não no seu PC.
 
