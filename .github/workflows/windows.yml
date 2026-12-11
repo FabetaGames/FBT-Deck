@@ -103,7 +103,7 @@ jobs:
           if (!(Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.0' }
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.1' }
           & $iscc /Q "/DAppVersion=$ver" windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-Item out\FBT-Deck-Mobile-Setup.exe | Select-Object Name, Length
@@ -140,6 +140,14 @@ jobs:
           for ($i = 0; $i -lt 40 -and -not $pong; $i++) { Start-Sleep -Milliseconds 500; try { $pong = Invoke-RestMethod http://127.0.0.1:47600/ping -TimeoutSec 2 } catch {} }
           if (-not $pong -or -not $pong.ok) { Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"; throw 'o FBT Deck não abriu o Fabeta Atalhos' }
           'Fabeta Atalhos aberto pelo FBT Deck: OK'
+          # Endereço sem ":3900": o FBT Deck também responde na porta 80.
+          $st = Get-Content "$env:APPDATA\FBT Deck Mobile\status.json" -Raw | ConvertFrom-Json
+          "status.json: porta do celular = $($st.phonePort)"
+          if ($st.port80) {
+            $page = Invoke-WebRequest http://127.0.0.1/ -UseBasicParsing -TimeoutSec 5
+            if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'Parear com o PC') { throw 'porta 80 não serve o app do celular' }
+            'Porta 80 (endereço sem :3900): OK'
+          } else { 'Porta 80 ocupada neste runner; o FBT Deck seguiu na 3900 (comportamento esperado)' }
           Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"
 
           # Segunda abertura não pode criar outro host (instância única).

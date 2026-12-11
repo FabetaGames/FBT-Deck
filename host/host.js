@@ -17,6 +17,7 @@ fs.mkdirSync(userPlugins, { recursive: true });
 
 const defaults = {
   port: 3900,                 // porta que o celular acessa
+  webPort: 80,                // também responde na porta 80 (sem ":3900" no endereço); 0 desliga
   pluginPort: 28196,          // porta local dos plugins (só 127.0.0.1)
   discoveryPort: 3901,        // UDP: o app Android acha o PC sozinho
   bind: '0.0.0.0',

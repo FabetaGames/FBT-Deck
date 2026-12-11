@@ -182,7 +182,22 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   // Pergunta como um celular: multicast em 224.0.0.251:5353 (com o bit QU, para a resposta vir direto).
   const mdns = require('../src/mdns');
   const st3 = await (await fetch(BASE + '/api/state')).json();
-  ok(st3.localName === 'http://fbtdeck.local:3900/', 'configuração mostra o endereço fbtdeck.local');
+  ok(st3.localName === (st3.port80 ? 'http://fbtdeck.local/' : 'http://fbtdeck.local:3900/'), 'configuração mostra o endereço fbtdeck.local');
+  // ---------- porta 80 (endereço sem ":3900") ----------
+  if (st3.port80) {
+    ok(st3.urls.every((u) => !u.includes(':3900')), 'endereços do celular sem ":3900" (porta 80 ativa)');
+    const page = await fetch('http://127.0.0.1/');
+    ok(page.status === 200 && (await page.text()).includes('Parear com o PC'), 'app do celular abre em http://IP/ (porta 80)');
+    const ws80 = new WebSocket(`ws://127.0.0.1/ws?t=${token}`);
+    const lay80 = await new Promise((r) => { ws80.onmessage = (e) => r(JSON.parse(e.data)); setTimeout(() => r(null), 2000); });
+    ws80.close();
+    ok(lay80 && lay80.type === 'layout', 'celular conecta pela porta 80');
+    const status = JSON.parse(fs.readFileSync(path.join(dataDir, 'status.json'), 'utf8'));
+    ok(status.phonePort === 80, 'status.json avisa o app da bandeja que a porta é 80');
+  } else {
+    console.log('(porta 80 indisponível neste ambiente: o FBT Deck seguiu na 3900)');
+    ok(st3.urls.every((u) => u.includes(':3900')), 'sem a porta 80, os endereços continuam com ":3900"');
+  }
   ok(st3.urls.every((u) => !u.includes('169.254.')), 'não mostra endereços 169.254 (placa sem rede)');
   if (st3.urls.length) {
     const lanIp = new URL(st3.urls[0]).hostname;

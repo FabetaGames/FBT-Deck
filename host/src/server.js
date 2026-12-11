@@ -73,6 +73,7 @@ function lanAddresses() {
 
 // ---------------- servidor do celular e da configuração ----------------
 function startPhoneServer(deck, cfg, log, sourceMgr) {
+  currentPort = cfg.port;
   const clients = new Set();
   const pairFails = []; // limita tentativas de PIN
   const tokenOk = (t) => typeof t === 'string' && t.length === cfg.token.length &&
@@ -131,8 +132,9 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
         if (req.method === 'GET' && p === '/api/state') {
           return sendJSON(res, 200, {
             token: cfg.token, pin: cfg.pin, port: cfg.port,
-            urls: lanAddresses().map((ip) => `http://${ip}:${cfg.port}/`),
-            localName: cfg.mdnsName ? `http://${cfg.mdnsName}.local:${cfg.port}/` : null,
+            urls: lanAddresses().map((ip) => `http://${ip}${phonePort()}/`),
+            localName: cfg.mdnsName ? `http://${cfg.mdnsName}.local${phonePort()}/` : null,
+            port80: web.port80,
             layout: deck.layout(), plugins: deck.actionList(),
             profileKeys: Object.fromEntries(Object.entries(deck.keys()).map(([id, k]) => [id, {
               action: k.action, title: k.title,
@@ -240,13 +242,39 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
     conn.on('close', () => clients.delete(conn));
   });
 
+  // Porta 80 (padrão da web): o celular abre http://192.168.x.x/ ou http://fbtdeck.local/ sem ":3900".
+  // É opcional: se outro programa usar a porta 80, tudo continua funcionando na porta normal.
+  const extra = Number(cfg.webPort === undefined ? 80 : cfg.webPort);
+  const writeStatus = () => {
+    try {
+      fs.writeFileSync(path.join(cfg.dataDir, 'status.json'), JSON.stringify({ port: cfg.port, port80: web.port80, phonePort: web.port80 ? 80 : cfg.port }));
+    } catch {}
+  };
+  const announce = () => {
+    writeStatus();
+    log(`Config no PC:   http://127.0.0.1:${cfg.port}/config`);
+    for (const ip of lanAddresses()) log(`No celular:     http://${ip}${phonePort()}/   (PIN ${cfg.pin})`);
+    if (cfg.mdnsName) log(`Também em:      http://${cfg.mdnsName}.local${phonePort()}/   (iPhone, Windows e Mac; o navegador do Android não abre endereços .local)`);
+  };
+
   server.on('error', (e) => fatal(log, e, cfg.port));
   server.listen(cfg.port, cfg.bind || '0.0.0.0', () => {
-    log(`Config no PC:   http://127.0.0.1:${cfg.port}/config`);
-    for (const ip of lanAddresses()) log(`No celular:     http://${ip}:${cfg.port}/   (PIN ${cfg.pin})`);
+    if (!extra || extra === cfg.port) return announce();
+    const s80 = http.createServer(server.listeners('request')[0]);
+    s80.on('upgrade', server.listeners('upgrade')[0]);
+    s80.once('error', (e) => {
+      log(`Porta ${extra} indisponível (${e.code || e.message}); o celular usa a porta ${cfg.port}.`);
+      announce();
+    });
+    s80.listen(extra, cfg.bind || '0.0.0.0', () => { web.port80 = true; announce(); });
   });
   return server;
 }
+
+// Estado do servidor do celular (se a porta 80 está ativa).
+const web = { port80: false };
+function phonePort() { return web.port80 ? '' : `:${currentPort}`; }
+let currentPort = 3900;
 
 // ---------------- servidor local dos plugins (+ runner de plugins HTML) ----------------
 function startPluginServer(deck, cfg, log) {
