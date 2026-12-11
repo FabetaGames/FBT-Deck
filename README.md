@@ -43,16 +43,27 @@ Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e sã
 
 Ao abrir, o FBT Deck procura sozinho as pastas de plugins de outros softwares de Stream Deck instalados no PC (Elgato Stream Deck, Mirabox Stream Dock, Ulanzi Studio, AJAZZ...). Eles aparecem na aba **Outros plugins**, à direita da configuração, separados por software e com uma busca por nome.
 
-- **Usar direto** (é o padrão) ou **Ignorar**, para cada pasta. "Usar direto" lê os plugins de lá, sem copiar nada, e o que você instalar pelo outro programa já aparece no FBT Deck.
-- **Copiar**, plugin por plugin, ou **Copiar todos**: traz os plugins para a pasta do FBT Deck. Eles continuam funcionando mesmo se você desinstalar o outro programa. Os que já foram copiados aparecem com ✓.
+A aba **Ações** mostra só os seus plugins e os que você escolher aqui. Cada plugin tem dois botões:
 
-Usar a mesma pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes. A aba avisa quando detecta isso.
+- **Usar:** o plugin aparece na aba Ações, usado direto da pasta do outro programa, sem copiar nada. Clique de novo (**✓ Usando**) para deixar de usar.
+- **Copiar:** traz o plugin para a pasta do FBT Deck. Ele passa a aparecer em **Meus plugins** e continua funcionando mesmo se você desinstalar o outro programa.
+
+Em cada software também há os botões **Usar todos**, **Não usar nenhum** e **Copiar todos**.
+
+Usar direto da pasta não estraga nada, porque o FBT Deck só lê os arquivos. O único conflito acontece se o outro programa estiver **aberto ao mesmo tempo**: aí o mesmo plugin roda duas vezes. A aba avisa quando detecta isso.
+
+Na atualização da versão 0.4, os plugins que algum botão já usa ficam marcados como "Usar" sozinhos, para nada quebrar. Os outros ficam desmarcados.
 
 Plugins no formato próprio da Ulanzi (`.ulanziPlugin`) são listados, mas ainda não rodam.
 
 ### Gerenciar plugins (aba "Meus plugins")
 
-A aba mostra os plugins que estão na pasta do FBT Deck, com a versão e em quantos botões cada um é usado. **Apagar** remove o plugin, com confirmação: o FBT Deck fecha o plugin, apaga a pasta dele e avisa se algum botão vai ficar sem ação. Os plugins da Elgato, Mirabox etc. nunca são apagados por aqui. Os botões **Abrir pasta** e **Recarregar** servem para instalar plugins à mão.
+A aba mostra todos os plugins que aparecem na aba Ações, com a versão e em quantos botões cada um é usado:
+
+- **Plugins do FBT Deck** (copiados ou instalados na pasta dele): o botão **Apagar** fecha o plugin e apaga a pasta dele, com confirmação, e avisa se algum botão vai ficar sem ação.
+- **Plugins emprestados** (marcados como "Usar" em Outros plugins): têm a etiqueta *emprestado · Elgato/Mirabox/...* e o botão **Remover**, que só tira o plugin da aba Ações. **Nada é apagado:** o plugin continua intacto na pasta do outro programa, e dá para usar de novo quando quiser.
+
+Os botões **Abrir pasta** e **Recarregar** servem para instalar plugins à mão.
 
 ### Ícones dos botões
 
@@ -92,7 +103,14 @@ Com o Node.js 20+ instalado, rode `node host.js` dentro de `host/`. Nesse modo, 
 
 ### Pelo navegador
 
-Abra no celular o endereço que aparece no ícone do FBT Deck (por exemplo `http://192.168.0.10:3900`) e digite o **PIN**.
+O jeito mais fácil é o **QR code**: no PC, clique em **📱 Conectar celular (QR code)** na configuração (ou no item **Conectar celular** do menu do ícone perto do relógio) e aponte a câmera do celular. O FBT Deck abre **já pareado**, sem digitar PIN nem endereço. Na primeira vez que o programa abre, a janela do QR code já aparece sozinha.
+
+Também dá para digitar o endereço no navegador do celular e usar o **PIN**:
+
+- **`http://fbtdeck.local:3900`:** um nome fixo na rede local, sem número de IP. Funciona no iPhone, no Windows e no Mac; em alguns Android não abre.
+- **`http://192.168.x.x:3900`:** o endereço com números, que funciona em qualquer celular. A configuração mostra o endereço certo e esconde os que não funcionam (como `169.254.x.x`, de placas de rede sem conexão, e os de adaptadores virtuais).
+
+Um endereço `.com` (como `fbtdeck.com`) não serve para isso: ele é procurado na internet, e não no seu PC.
 
 - **Tela cheia (sem a barra de endereço):** no Android, basta tocar na tela; o FBT Deck entra em tela cheia sozinho. Isso pode ser desligado no botão **⚙**, que também tem a opção "Tela cheia agora".
 - **iPhone/iPad:** o Safari não deixa esconder a barra numa página comum. Toque em **Compartilhar → Adicionar à Tela de Início** e abra pelo ícone novo, que abre sem a barra. O botão ⚙ mostra esse passo a passo.

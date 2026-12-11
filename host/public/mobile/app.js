@@ -10,6 +10,15 @@ const deckEl = $('deck');
 const TOKEN_KEY = 'fbtdeck-token';
 let token = null;
 try { token = localStorage.getItem(TOKEN_KEY); } catch {}
+// Veio do QR code da configuração: o endereço traz o token (#t=...). Guarda e limpa da barra.
+{
+  const m = /(?:^#|&)t=([^&]+)/.exec(location.hash);
+  if (m) {
+    token = decodeURIComponent(m[1]);
+    try { localStorage.setItem(TOKEN_KEY, token); } catch {}
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+}
 
 let ws = null, layout = null, opened = false, failures = 0, lastPong = 0;
 const els = new Map(); // id -> elemento da tecla

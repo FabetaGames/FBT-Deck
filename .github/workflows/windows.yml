@@ -52,7 +52,7 @@ jobs:
           if (!(Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.5.0' }
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.6.0' }
           & $iscc /Q "/DAppVersion=$ver" windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-Item out\FBT-Deck-Mobile-Setup.exe | Select-Object Name, Length

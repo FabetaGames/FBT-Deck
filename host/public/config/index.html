@@ -8,6 +8,7 @@
 <style>
   :root { --bg:#0f1012; --panel:#17181b; --line:#2a2c31; --text:#e8e8ea; --muted:#9a9ca3; --accent:#3a7bfd; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   header { display:flex; flex-wrap:wrap; gap:16px 28px; align-items:center; padding:14px 20px; border-bottom:1px solid var(--line); }
   header h1 { font-size:17px; margin:0; }
@@ -58,6 +59,11 @@
   .prow small { display:block; color:var(--muted); font-size:11px; }
   .prow button { font-size:12px; padding:4px 8px; }
   .done { color:#7fd99a; font-size:12px; white-space:nowrap; }
+  .acts { display:flex; gap:6px; align-items:center; }
+  button.toggle.on { background:#173b24; border-color:#2f7a48; color:#8fe0a8; }
+  .pill { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .pill.on { border-color:#2f7a48; color:#8fe0a8; }
+  .vendor .bar { flex-wrap:wrap; }
   code { background:#101114; padding:1px 5px; border-radius:5px; }
   #pages { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
   #pages button.cur { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -75,6 +81,12 @@
   .seg button { flex:1; border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
   .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   button.danger { border-color:#7a2a2a; color:#ff9b9b; } button.danger:hover { background:#3a1616; }
+  header #qrBtn { margin-left:auto; }
+  .modal { position:fixed; inset:0; background:#000b; display:grid; place-items:center; z-index:10; padding:16px; }
+  .modal .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; max-width:440px; width:100%; text-align:center; }
+  .modal h2 { margin:0 0 6px; font-size:18px; }
+  .modal canvas { width:300px; height:300px; image-rendering:pixelated; border-radius:10px; margin-top:6px; }
+  .modal select { max-width:100%; }
   kbd { font:11px ui-monospace,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:1px 5px; }
   .key:focus-visible { outline:2px solid var(--accent); }
   .key.dragging { opacity:.4; }
@@ -107,7 +119,21 @@
   <h1>FBT Deck</h1>
   <div>PIN do celular: <span class="pin" id="pin">······</span></div>
   <div class="muted">Abra no celular: <span id="urls">…</span></div>
+  <button id="qrBtn" class="primary" type="button">📱 Conectar celular (QR code)</button>
 </header>
+
+<div id="qrModal" class="modal" hidden>
+  <div class="card">
+    <h2>Conectar o celular</h2>
+    <p class="muted">Aponte a câmera do celular para o código e toque no link: o FBT Deck abre já pareado, sem digitar PIN. O celular precisa estar no mesmo Wi-Fi do PC.</p>
+    <canvas id="qrCanvas"></canvas>
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <select id="qrUrl"></select>
+    </div>
+    <p class="muted" id="qrHint" style="font-size:12px"></p>
+    <div class="row" style="justify-content:flex-end"><button id="qrClose" class="primary">Fechar</button></div>
+  </div>
+</div>
 <main>
   <section>
     <div class="row">
@@ -170,7 +196,8 @@
     </div>
 
     <div id="tabOthers" class="tab" hidden>
-      <div class="sub">Plugins encontrados em outros softwares de Stream Deck deste PC. <b>Usar direto</b> lê da pasta deles, sem copiar. <b>Copiar</b> traz o plugin para o FBT Deck, e ele continua funcionando mesmo se você desinstalar o outro programa.</div>
+      <div class="sub">Plugins encontrados em outros softwares de Stream Deck deste PC. Só os que você escolher aparecem na aba Ações.
+        <b>Usar</b>: usa direto da pasta do outro programa, sem copiar. <b>Copiar</b>: traz para o FBT Deck, e continua funcionando mesmo se você desinstalar o outro programa.</div>
       <div id="srcWarn" class="warn" hidden></div>
       <input type="search" id="srcFilter" placeholder="Buscar plugin…" class="filter">
       <div id="srcList" class="scroll"></div>
@@ -179,11 +206,12 @@
 
     <div id="tabMine" class="tab" hidden>
       <div class="row" style="margin-bottom:8px"><button id="openPlugins" title="Abre a pasta do FBT Deck onde ficam os plugins">Abrir pasta</button><button id="reload" title="Procura plugins novos nas pastas">Recarregar</button></div>
-      <div class="sub">Plugins na pasta do FBT Deck. Para instalar um plugin, coloque a pasta <code>.sdPlugin</code> dele na pasta e clique em <b>Recarregar</b>.</div>
+      <div class="sub">Os plugins que aparecem na aba Ações. Os da pasta do FBT Deck podem ser <b>apagados</b>. Os <b>emprestados</b> de outros Stream Decks podem só ser <b>removidos</b> da lista, e a pasta original fica intacta. Para instalar à mão, coloque a pasta <code>.sdPlugin</code> em <b>Abrir pasta</b> e clique em <b>Recarregar</b>.</div>
       <div id="mineList" class="scroll"></div>
     </div>
   </aside>
 </main>
+<script src="/qr.js"></script>
 <script src="/config.js"></script>
 </body>
 </html>

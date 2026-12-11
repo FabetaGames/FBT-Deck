@@ -55,11 +55,20 @@ function readBody(req, max = 64 * 1024) {
   });
 }
 
+// Endereços que o celular consegue abrir: ignora 169.254.x.x (placa sem rede) e adaptadores
+// virtuais (Hyper-V, WSL, VirtualBox, VMware, Docker...); redes de casa (192.168.x.x) primeiro.
+const VIRTUAL_IF = /vethernet|virtual|vmware|vbox|hyper-v|wsl|docker|loopback|bluetooth|tailscale|zerotier|hamachi/i;
 function lanAddresses() {
   const out = [];
-  for (const list of Object.values(os.networkInterfaces()))
-    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
-  return out;
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family !== 'IPv4' || a.internal || a.address.startsWith('169.254.')) continue;
+      out.push({ ip: a.address, virtual: VIRTUAL_IF.test(name) });
+    }
+  }
+  const rank = (x) => (x.virtual ? 10 : 0) + (x.ip.startsWith('192.168.') ? 0 : x.ip.startsWith('10.') ? 1 : 2);
+  const real = out.filter((x) => !x.virtual);
+  return (real.length ? real : out).sort((a, b) => rank(a) - rank(b)).map((x) => x.ip);
 }
 
 // ---------------- servidor do celular e da configuração ----------------
@@ -103,7 +112,7 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
       }
 
       // --- configuração: só a partir do próprio PC ---
-      if (p === '/config' || p === '/config.js' || p.startsWith('/api/')) {
+      if (p === '/config' || p === '/config.js' || p === '/qr.js' || p.startsWith('/api/')) {
         if (!local) { res.writeHead(403); return res.end('Configuração disponível só no próprio PC.'); }
         if (req.method === 'POST' && !/^application\/json/i.test(req.headers['content-type'] || '')) {
           return sendJSON(res, 415, { error: 'use application/json' });
@@ -118,10 +127,12 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
         }
         if (p === '/config') return sendFile(res, path.join(PUBLIC, 'config', 'index.html'));
         if (p === '/config.js') return sendFile(res, path.join(PUBLIC, 'config', 'config.js'));
+        if (p === '/qr.js') return sendFile(res, path.join(PUBLIC, 'config', 'qr.js'));
         if (req.method === 'GET' && p === '/api/state') {
           return sendJSON(res, 200, {
             token: cfg.token, pin: cfg.pin, port: cfg.port,
             urls: lanAddresses().map((ip) => `http://${ip}:${cfg.port}/`),
+            localName: cfg.mdnsName ? `http://${cfg.mdnsName}.local:${cfg.port}/` : null,
             layout: deck.layout(), plugins: deck.actionList(),
             profileKeys: Object.fromEntries(Object.entries(deck.keys()).map(([id, k]) => [id, {
               action: k.action, title: k.title,
@@ -183,9 +194,9 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
           return sendJSON(res, 200, { ok: true });
         }
         if (sourceMgr && req.method === 'GET' && p === '/api/sources') return sendJSON(res, 200, await sourceMgr.list());
-        if (sourceMgr && req.method === 'POST' && p === '/api/sources/mode') {
+        if (sourceMgr && req.method === 'POST' && p === '/api/sources/use') {
           const b = await readBody(req);
-          sourceMgr.setMode(String(b.path), String(b.mode));
+          sourceMgr.setUse(String(b.path), b.plugin == null ? null : String(b.plugin), !!b.use);
           return sendJSON(res, 200, { ok: true });
         }
         if (sourceMgr && req.method === 'POST' && p === '/api/sources/copy') {
