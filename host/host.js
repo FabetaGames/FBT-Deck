@@ -143,12 +143,21 @@ const sourceMgr = {
     log(`Copiados ${r.copied} plugin(s) de ${p} (${r.skipped} já existiam)`);
     return r;
   },
-  // Plugins na pasta do FBT Deck (os que dá para apagar).
+  // Meus plugins: os da pasta do FBT Deck (dá para apagar) e os "emprestados" de outros
+  // Stream Decks marcados como Usar (dá só para remover da lista; a pasta original fica intacta).
   mine() {
-    return {
-      folder: userPlugins,
-      plugins: sources.listPluginsIn(userPlugins).map((pl) => ({ ...pl, usedBy: deck.usageOf(pl.uuid) })),
-    };
+    const own = sources.listPluginsIn(userPlugins).map((pl) => ({ ...pl, usedBy: deck.usageOf(pl.uuid), borrowed: false }));
+    const ownIds = new Set(own.map((p) => p.uuid.toLowerCase()));
+    const borrowed = [];
+    for (const p of Object.keys(cfg.sources)) {
+      const use = new Set(srcUse(p).map((f) => f.toLowerCase()));
+      if (!use.size) continue;
+      for (const pl of sources.listPluginsIn(p)) {
+        if (!use.has(pl.folder.toLowerCase()) || ownIds.has(pl.uuid.toLowerCase())) continue;
+        borrowed.push({ ...pl, usedBy: deck.usageOf(pl.uuid), borrowed: true, source: p, vendor: sources.vendorOf(p) });
+      }
+    }
+    return { folder: userPlugins, plugins: [...own, ...borrowed].sort((a, b) => a.name.localeCompare(b.name)) };
   },
   async remove(folder) {
     if (!/\.(sdPlugin|ulanziPlugin)$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');

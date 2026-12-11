@@ -359,11 +359,11 @@ function renderSources() {
     const avail = it.plugins.filter((p) => p.kind === 'sd' && !p.copied);
     const mk = (text, fn, disabled) => { const b = document.createElement('button'); b.textContent = text; b.disabled = !!disabled; b.onclick = act(fn); return b; };
     bar.append(
-      mk('Usar todos', async () => { await api('/api/sources/use', { path: it.path, use: true }); await load(); await loadSources(); }, !avail.length || avail.every((p) => p.used)),
+      mk('Usar todos', async () => { await api('/api/sources/use', { path: it.path, use: true }); await load(); await loadSources(); await loadMine(); }, !avail.length || avail.every((p) => p.used)),
       mk('Não usar nenhum', async () => {
         const busy = it.plugins.filter((p) => p.used && p.usedBy).reduce((n, p) => n + p.usedBy, 0);
         if (busy && !confirm(`${busy} botão(ões) usam plugins desta pasta e vão ficar sem ação. Continuar?`)) return;
-        await api('/api/sources/use', { path: it.path, use: false }); await load(); await loadSources();
+        await api('/api/sources/use', { path: it.path, use: false }); await load(); await loadSources(); await loadMine();
       }, !it.inUse),
       mk(avail.length ? `Copiar todos (${avail.length})` : 'Todos já copiados', async () => {
         if (!confirm(`Copiar ${avail.length} plugin(s) de ${it.vendor} para o FBT Deck?\n\nEles passam a aparecer em "Meus plugins" e na aba Ações.`)) return;
@@ -397,7 +397,7 @@ function renderSources() {
           if (p.used && p.usedBy && !confirm(`"${p.name}" está em ${p.usedBy} botão(ões), que vão ficar sem ação. Deixar de usar?`)) return;
           use.disabled = true;
           await api('/api/sources/use', { path: it.path, plugin: p.folder, use: !p.used });
-          await load(); await loadSources();
+          await load(); await loadSources(); await loadMine();
         });
         const copy = document.createElement('button');
         copy.textContent = 'Copiar';
@@ -429,7 +429,7 @@ async function loadMine() {
   const list = $('mineList');
   list.textContent = '';
   if (!r.plugins.length) {
-    list.innerHTML = '<p class="muted">Nenhum plugin na pasta do FBT Deck ainda. Use a aba <b>Outros plugins</b> para copiar os da Elgato, Mirabox etc., ou coloque pastas <code>.sdPlugin</code> em <b>Abrir pasta</b>.</p>';
+    list.innerHTML = '<p class="muted">Nenhum plugin ainda. Na aba <b>Outros plugins</b>, use ou copie os da Elgato, Mirabox etc., ou coloque pastas <code>.sdPlugin</code> em <b>Abrir pasta</b>.</p>';
     return;
   }
   for (const p of r.plugins) {
@@ -438,21 +438,42 @@ async function loadMine() {
     const nm = document.createElement('div');
     nm.className = 'nm';
     nm.textContent = p.name;
-    nm.title = `${p.name}\n${p.folder}`;
+    nm.title = `${p.name}\n${p.borrowed ? p.source + '\\' : ''}${p.folder}`;
+    if (p.borrowed) {
+      const tag = document.createElement('span');
+      tag.className = 'pill';
+      tag.style.marginLeft = '6px';
+      tag.textContent = `emprestado · ${p.vendor.replace(/ Stream (Deck|Dock)$/, '')}`;
+      tag.title = 'Usado direto da pasta do outro programa, sem cópia';
+      nm.appendChild(tag);
+    }
     const small = document.createElement('small');
     small.textContent = [p.version && `v${p.version}`, p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão', p.kind === 'ulanzi' && 'formato Ulanzi'].filter(Boolean).join(' · ');
     nm.appendChild(small);
-    const del = document.createElement('button');
-    del.className = 'danger';
-    del.textContent = 'Apagar';
-    del.onclick = act(async () => {
-      const warn = p.usedBy ? `\n\nATENÇÃO: ${p.usedBy} botão(ões) usam este plugin e vão ficar sem ação.` : '';
-      if (!confirm(`Apagar o plugin "${p.name}" da pasta do FBT Deck?${warn}\n\nOs arquivos dele serão removidos.`)) return;
-      del.disabled = true; del.textContent = 'Apagando…';
-      await api('/api/myplugins/delete', { folder: p.folder });
-      await load(); await loadMine(); if (lastSources) await loadSources();
-    });
-    row.append(pluginIcon(p.icon), nm, del);
+    const btn = document.createElement('button');
+    if (p.borrowed) {
+      // Emprestado: só sai da aba Ações; a pasta do outro Stream Deck não é tocada.
+      btn.textContent = 'Remover';
+      btn.title = 'Tira da aba Ações. O plugin continua intacto na pasta do outro programa.';
+      btn.onclick = act(async () => {
+        const warn = p.usedBy ? `\n\n${p.usedBy} botão(ões) usam este plugin e vão ficar sem ação.` : '';
+        if (!confirm(`Remover "${p.name}" da aba Ações?${warn}\n\nNada é apagado: o plugin continua na pasta do ${p.vendor}. Dá para usar de novo em "Outros plugins".`)) return;
+        btn.disabled = true;
+        await api('/api/sources/use', { path: p.source, plugin: p.folder, use: false });
+        await load(); await loadMine(); if (lastSources) await loadSources();
+      });
+    } else {
+      btn.className = 'danger';
+      btn.textContent = 'Apagar';
+      btn.onclick = act(async () => {
+        const warn = p.usedBy ? `\n\nATENÇÃO: ${p.usedBy} botão(ões) usam este plugin e vão ficar sem ação.` : '';
+        if (!confirm(`Apagar o plugin "${p.name}" da pasta do FBT Deck?${warn}\n\nOs arquivos dele serão removidos.`)) return;
+        btn.disabled = true; btn.textContent = 'Apagando…';
+        await api('/api/myplugins/delete', { folder: p.folder });
+        await load(); await loadMine(); if (lastSources) await loadSources();
+      });
+    }
+    row.append(pluginIcon(p.icon), nm, btn);
     list.appendChild(row);
   }
 }

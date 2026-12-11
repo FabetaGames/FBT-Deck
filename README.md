@@ -58,7 +58,12 @@ Plugins no formato próprio da Ulanzi (`.ulanziPlugin`) são listados, mas ainda
 
 ### Gerenciar plugins (aba "Meus plugins")
 
-A aba mostra os plugins que estão na pasta do FBT Deck, com a versão e em quantos botões cada um é usado. **Apagar** remove o plugin, com confirmação: o FBT Deck fecha o plugin, apaga a pasta dele e avisa se algum botão vai ficar sem ação. Os plugins da Elgato, Mirabox etc. nunca são apagados por aqui. Os botões **Abrir pasta** e **Recarregar** servem para instalar plugins à mão.
+A aba mostra todos os plugins que aparecem na aba Ações, com a versão e em quantos botões cada um é usado:
+
+- **Plugins do FBT Deck** (copiados ou instalados na pasta dele): o botão **Apagar** fecha o plugin e apaga a pasta dele, com confirmação, e avisa se algum botão vai ficar sem ação.
+- **Plugins emprestados** (marcados como "Usar" em Outros plugins): têm a etiqueta *emprestado · Elgato/Mirabox/...* e o botão **Remover**, que só tira o plugin da aba Ações. **Nada é apagado:** o plugin continua intacto na pasta do outro programa, e dá para usar de novo quando quiser.
+
+Os botões **Abrir pasta** e **Recarregar** servem para instalar plugins à mão.
 
 ### Ícones dos botões
 

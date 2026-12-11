@@ -250,6 +250,17 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   src = await getJ('/api/sources');
   ok(src.items.find((i) => i.path === el.path).plugins.find((p) => p.folder === 'com.fake.vendor.sdPlugin').usedBy === 1, 'mostra em quantos botões o plugin é usado');
 
+  // Emprestados aparecem em "Meus plugins" com "Remover" (não apaga nada da pasta original).
+  let my = await getJ('/api/myplugins');
+  const lent = my.plugins.find((p) => p.uuid === 'com.fake.vendor');
+  ok(lent && lent.borrowed && lent.vendor === 'Elgato Stream Deck' && lent.source === el.path && lent.usedBy === 1, 'plugin em "Usar" aparece em Meus plugins como emprestado');
+  ok(!my.plugins.some((p) => p.uuid === 'com.fake.two'), 'plugin não escolhido não aparece em Meus plugins');
+  ok((await post('/api/sources/use', { path: el.path, plugin: 'com.fake.vendor.sdPlugin', use: false })).ok, '"Remover" um emprestado');
+  my = await getJ('/api/myplugins');
+  ok(!my.plugins.some((p) => p.uuid === 'com.fake.vendor') && !(await hasAct()), 'sai de Meus plugins e da aba Ações');
+  ok(fs.existsSync(path.join(fake, 'manifest.json')) && fs.existsSync(path.join(fake, 'bin', 'p.js')), 'pasta original do outro Stream Deck continua intacta');
+  await post('/api/sources/use', { path: el.path, plugin: 'com.fake.vendor.sdPlugin', use: true });
+
   ok((await post('/api/sources/use', { path: el.path, use: true })).ok, '"Usar todos"');
   ok((await actsOf()).includes('com.fake.two.a'), 'todos os plugins da pasta aparecem');
   ok((await post('/api/sources/use', { path: el.path, use: false })).ok, '"Não usar nenhum"');
@@ -274,7 +285,7 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
 
   // ---------- meus plugins: listar e apagar ----------
   let mine = await getJ('/api/myplugins');
-  ok(mine.plugins.length === 2 && mine.plugins.find((p) => p.uuid === 'com.fake.vendor').usedBy === 1, 'lista meus plugins e quantos botões usam cada um');
+  ok(mine.plugins.length === 2 && mine.plugins.every((p) => !p.borrowed) && mine.plugins.find((p) => p.uuid === 'com.fake.vendor').usedBy === 1, 'lista meus plugins e quantos botões usam cada um');
   ok((await post('/api/myplugins/delete', { folder: 'com.fake.two.sdPlugin' })).ok, 'apaga um plugin');
   mine = await getJ('/api/myplugins');
   ok(mine.plugins.length === 1 && !fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), 'pasta do plugin apagado some');
