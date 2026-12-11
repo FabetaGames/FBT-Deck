@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Fabeta OBS Plugin — Configuração</title>
+  <link rel="stylesheet" href="css/sdpi.css">
+  <style>
+    .status { padding: 6px 8px; margin: 6px 0; font-size: 12px; border-left: 3px solid #777; background: #333; }
+    .status.ok { border-color: #2ecc71; } .status.warn { border-color: #f1c40f; } .status.err { border-color: #e74c3c; }
+    .hint { font-size: 11px; color: #999; padding: 4px 8px; }
+    .list { margin: 4px 8px; padding: 0; list-style: none; font-size: 12px; }
+    .list li { display: flex; justify-content: space-between; align-items: center; background: #3d3d3d; margin: 2px 0; padding: 3px 6px; }
+    .list li button { width: 22px; min-width: 22px; padding: 0; margin: 0 0 0 6px; }
+    .row2 { display: flex; gap: 4px; padding: 0 8px; }
+    .row2 button { flex: 1; }
+    .sdpi-item-label:empty:after { content: ''; }
+    details { margin-top: 8px; }
+    summary { padding: 4px 8px; cursor: pointer; font-size: 12px; }
+    
+  </style>
+</head>
+<body>
+<div class="sdpi-wrapper">
+  <div id="fields"></div>
+  <div class="status" id="status">Aguardando…</div>
+  <details>
+    <summary>Conexão com o OBS (vale para todos os botões)</summary>
+    <div class="sdpi-item"><div class="sdpi-item-label">Servidor</div><input class="sdpi-item-value" id="host" type="text" value="127.0.0.1"></div>
+    <div class="sdpi-item"><div class="sdpi-item-label">Porta</div><input class="sdpi-item-value" id="port" type="number" min="1" max="65535" value="4455"></div>
+    <div class="sdpi-item"><div class="sdpi-item-label">Senha</div><input class="sdpi-item-value" id="password" type="password" placeholder="(vazio se não houver)"></div>
+    <div class="sdpi-item"><div class="sdpi-item-label"></div><button class="sdpi-item-value" id="apply">Salvar e conectar</button></div>
+  </details>
+</div>
+<script>
+window.FABETA_PFX = 'com.obsreplay.streamdock.';
+
+const PFX = window.FABETA_PFX;
+let settings = {}, rootSettings = {}, scope = 'main', inExtra = false, action = '', lastStatus = null, cfgFilled = false, started = false;
+const $ = (id) => document.getElementById(id);
+const waiters = new Map(); let reqN = 0;
+const loaders = []; // recarregam as listas quando o OBS conectar
+document.addEventListener('obs-connected', () => loaders.forEach((f) => f()));
+
+/* ---- comunicação ---- */
+function ask(what, arg) {
+  return new Promise((resolve, reject) => {
+    const reqId = 'q' + (++reqN);
+    waiters.set(reqId, { resolve, reject });
+    PIT.sendToPlugin({ event: 'list', what, arg, reqId });
+    setTimeout(() => { if (waiters.has(reqId)) { waiters.delete(reqId); reject(new Error('Sem resposta (OBS conectado?)')); } }, 7000);
+  });
+}
+function save() { PIT.saveSettings(rootSettings); }
+function set(k, v) { settings[k] = v; save(); }
+
+/* ---- helpers de UI ---- */
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag); Object.assign(e, props || {});
+  kids.forEach((k) => e.append(k)); return e;
+}
+function row(label, ctrl) {
+  const d = el('div', { className: 'sdpi-item' }, el('div', { className: 'sdpi-item-label', textContent: label }));
+  ctrl.classList.add('sdpi-item-value'); d.append(ctrl); $('body').append(d); return d;
+}
+function note(t) { $('body').append(el('div', { className: 'hint', textContent: t })); }
+function select(opts, key, def) {
+  const s = el('select');
+  opts.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t })));
+  s.value = settings[key] !== undefined ? settings[key] : def;
+  if (settings[key] === undefined && def !== undefined) { settings[key] = def; }
+  s.onchange = () => set(key, s.value); return s;
+}
+function text(key, ph, def) {
+  const i = el('input', { type: 'text', placeholder: ph || '', value: settings[key] !== undefined ? settings[key] : (def || '') });
+  i.oninput = () => set(key, i.value); return i;
+}
+function num(key, def) {
+  const i = el('input', { type: 'number', value: settings[key] !== undefined ? settings[key] : (def || '') });
+  i.oninput = () => set(key, i.value); return i;
+}
+function check(label, key, def) {
+  const id = 'c_' + key, on = settings[key] !== undefined ? settings[key] : def;
+  const c = el('input', { type: 'checkbox', id, checked: !!on }); c.onchange = () => set(key, c.checked);
+  const d = el('div', { className: 'sdpi-item', type: 'checkbox' }, el('div', { className: 'sdpi-item-label' }),
+    el('div', { className: 'sdpi-item-value' }, c, el('label', { htmlFor: id }, el('span'), label)));
+  $('body').append(d);
+}
+function refreshBtn(fn) { const b = el('button', { textContent: '↻ Atualizar listas' }); b.onclick = fn; row('', b); }
+function fillSelect(s, values, current, empty) {
+  s.innerHTML = ''; s.append(el('option', { value: '', textContent: empty || '— escolha —' }));
+  const vals = values.slice(); if (current && !vals.includes(current)) vals.unshift(current);
+  vals.forEach((v) => s.append(el('option', { value: v, textContent: v }))); s.value = current || '';
+}
+function errNote(e) { const old = $('err'); if (old) old.remove(); if (e) $('body').append(el('div', { id: 'err', className: 'status err', textContent: e.message || String(e) })); }
+
+/* ---- seletor com listas dinâmicas ---- */
+function dynSelect(label, key, what, empty, after) {
+  const s = el('select'); row(label, s);
+  const load = async () => {
+    try { errNote(); const data = await ask(what); fillSelect(s, data, settings[key], empty); if (after) after(data); }
+    catch (e) { fillSelect(s, [], settings[key], empty); errNote(e); }
+  };
+  s.onchange = () => set(key, s.value);
+  fillSelect(s, [], settings[key], empty);
+  loaders.push(load);
+  return { s, load };
+}
+
+/* ---- lista de itens (fontes / áudios) ---- */
+function itemList(key, labelOf) {
+  const ul = el('ul', { className: 'list' }); $('body').append(ul);
+  const draw = () => {
+    ul.innerHTML = '';
+    (settings[key] || []).forEach((it, i) => {
+      const b = el('button', { textContent: '×', title: 'Remover' });
+      b.onclick = () => { settings[key].splice(i, 1); save(); draw(); };
+      ul.append(el('li', {}, el('span', { textContent: labelOf(it) }), b));
+    });
+    if (!(settings[key] || []).length) ul.append(el('li', {}, el('span', { textContent: 'Nenhum item adicionado', style: 'color:#999' })));
+  };
+  draw();
+  return { add(it, same) { settings[key] = settings[key] || []; if (!settings[key].some((x) => same(x, it))) settings[key].push(it); save(); draw(); } };
+}
+
+/* ---- telas por ação ---- */
+const builders = {};
+builders[PFX + 'scene'] = () => {
+  const d = dynSelect('Cena 1', 'scene', 'scenes', '— escolha a cena —');
+  const d2 = dynSelect('Cena 2 (opcional)', 'scene2', 'scenes', '— nenhuma —');
+  row('Destino', select([['program', 'Programa (ao vivo)'], ['preview', 'Preview (modo estúdio)']], 'target', 'program'));
+  check('Mostrar o nome da cena no botão', 'showTitle', true);
+  note('Só com a Cena 1: o clique vai para ela. Com Cena 1 e Cena 2: cada clique alterna entre as duas (se estiver na 1 vai para a 2, senão vai para a 1).');
+  if (inExtra) { refreshBtn(() => { d.load(); d2.load(); }); d.load(); d2.load(); return; }
+  heading('Segurar o botão (opcional)');
+  const d3 = dynSelect('Cena 3', 'scene3', 'scenes', '— nenhuma —');
+  row('Segurar por (segundos)', num('longSeconds', 1));
+  note('Se escolher a Cena 3, segurar o botão por esse tempo vai para ela. Com a Cena 3 definida, o clique normal passa a agir ao SOLTAR o botão.');
+  refreshBtn(() => { d.load(); d2.load(); d3.load(); }); d.load(); d2.load(); d3.load();
+};
+function heading(t) { $('body').append(el('div', { className: 'hint', style: 'font-weight:700;color:#ddd;margin-top:10px', textContent: t })); }
+function sourcePicker(itemsKey, modeKey, defMode, extra) {
+  row('Ação', select([...(extra || []), ['toggle', 'Alternar cada fonte (inverte individualmente)'], ['toggle_all', 'Alternar todas juntas'], ['show', 'Sempre mostrar todas'], ['hide', 'Sempre ocultar todas']], modeKey, defMode || 'toggle'));
+  let items = [];
+  const sceneSel = el('select'); row('Cena', sceneSel);
+  const srcSel = el('select'); row('Fonte', srcSel);
+  const list = itemList(itemsKey, (x) => x.scene + ' › ' + x.source + (x.tag || ''));
+  const loadItems = async () => {
+    try { errNote(); items = sceneSel.value ? await ask('items', sceneSel.value) : [];
+      srcSel.innerHTML = ''; items.forEach((it, i) => srcSel.append(el('option', { value: i, textContent: it.label }))); }
+    catch (e) { errNote(e); }
+  };
+  const loadScenes = async () => {
+    try { errNote(); const sc = await ask('scenes'); fillSelect(sceneSel, sc, sceneSel.value || sc[0], '— escolha —'); if (!sceneSel.value && sc[0]) sceneSel.value = sc[0]; await loadItems(); }
+    catch (e) { errNote(e); }
+  };
+  sceneSel.onchange = loadItems;
+  const same = (a, b) => a.scene === b.scene && a.source === b.source && (a.id == null ? null : a.id) === (b.id == null ? null : b.id);
+  const pick = (it) => ({ scene: it.scene, source: it.source, id: it.id, tag: it.tag || '' });
+  const add = el('button', { textContent: '+ Adicionar fonte' });
+  add.onclick = () => { const it = items[srcSel.value]; if (it) list.add(pick(it), same); };
+  const addAll = el('button', { textContent: '+ Todas da cena' });
+  addAll.onclick = () => items.filter((x) => !x.label.endsWith('(grupo)')).forEach((it) => list.add(pick(it), same));
+  $('body').append(el('div', { className: 'row2' }, add, addAll));
+  refreshBtn(loadScenes); loadScenes(); loaders.push(loadScenes);
+}
+builders[PFX + 'sources'] = () => {
+  if (!inExtra) heading('Clique normal');
+  sourcePicker('items', 'mode');
+  note('Com 1 clique, todas as fontes da lista são atualizadas. Pode misturar fontes de cenas diferentes. "Alternar cada fonte": cada uma inverte sozinha (a ligada desliga e a desligada liga). O ícone segue a 1ª fonte da lista.');
+  if (inExtra) return;
+  heading('Segurar o botão (opcional)');
+  row('Segurar por (segundos)', num('longSeconds', 2));
+  const cp = el('button', { textContent: 'Copiar as fontes do clique normal' });
+  cp.onclick = () => { settings.longItems = JSON.parse(JSON.stringify(settings.items || [])); save(); renderFields(); };
+  sourcePicker('longItems', 'holdMode', 'hide_restore', [['hide_restore', 'Ocultar todas / ao segurar de novo, voltar ao último estado']]);
+  $('body').append(cp);
+  check('Depois de ocultar segurando, o PRÓXIMO clique volta ao estado anterior (depois disso o clique age normalmente)', 'restoreOnClick', true);
+  note('Dica: use "Copiar as fontes do clique normal" e deixe a ação "Ocultar todas / voltar ao último estado": segurar oculta tudo e segurar de novo restaura exatamente como estava (ex.: fonte 1 ligada, fonte 2 desligada). Se esta segunda lista tiver fontes, segurar o botão pelo tempo indicado executa estas ações (o botão mostra uma confirmação). Com ela preenchida, o clique normal passa a agir ao SOLTAR o botão. Deixe vazia para manter o clique imediato.');
+};
+builders[PFX + 'mute'] = () => {
+  row('Ação', select([['toggle', 'Alternar cada áudio (inverte individualmente)'], ['toggle_all', 'Alternar todos juntos'], ['mute', 'Sempre mutar'], ['unmute', 'Sempre desmutar']], 'mode', 'toggle'));
+  let all = [];
+  const sel = el('select'); row('Áudio', sel);
+  check('Mostrar todas as fontes (não só áudio)', 'showAllInputs', false);
+  const list = itemList('inputs', (x) => x);
+  const fill = () => { sel.innerHTML = ''; all.filter((x) => settings.showAllInputs || x.audio).forEach((x) => sel.append(el('option', { value: x.name, textContent: x.name }))); };
+  const load = async () => { try { errNote(); all = await ask('inputs'); fill(); } catch (e) { errNote(e); } };
+  document.getElementById('c_showAllInputs').addEventListener('change', fill);
+  const add = el('button', { textContent: '+ Adicionar áudio' });
+  add.onclick = () => { if (sel.value) list.add(sel.value, (a, b) => a === b); };
+  $('body').append(el('div', { className: 'row2' }, add));
+  refreshBtn(load); load(); loaders.push(load);
+  note('Adicione pelo menos um áudio na lista. "Alternar cada áudio": o que está ligado muta e o que está mudo liga, cada um por si. O ícone fica vermelho quando todos estão mudos.');
+};
+builders[PFX + 'monitor'] = () => {
+  row('Ação', select([['toggle', 'Alternar cada áudio (inverte individualmente)'], ['toggle_all', 'Alternar todos juntos'], ['on', 'Sempre ligar o monitoramento'], ['off', 'Sempre desligar o monitoramento']], 'mode', 'toggle'));
+  row('Ao ligar', select([['both', 'Monitorar e enviar para a saída (normal)'], ['only', 'Somente monitorar (não vai para a live/gravação)']], 'monitorType', 'both'));
+  let all = [];
+  const sel = el('select'); row('Áudio', sel);
+  check('Mostrar todas as fontes (não só áudio)', 'showAllInputs', false);
+  const list = itemList('inputs', (x) => x);
+  const fill = () => { sel.innerHTML = ''; all.filter((x) => settings.showAllInputs || x.audio).forEach((x) => sel.append(el('option', { value: x.name, textContent: x.name }))); };
+  const load = async () => { try { errNote(); all = await ask('inputs'); fill(); } catch (e) { errNote(e); } };
+  document.getElementById('c_showAllInputs').addEventListener('change', fill);
+  const add = el('button', { textContent: '+ Adicionar áudio' });
+  add.onclick = () => { if (sel.value) list.add(sel.value, (a, b) => a === b); };
+  $('body').append(el('div', { className: 'row2' }, add));
+  refreshBtn(load); load(); loaders.push(load);
+  note('Liga/desliga o monitoramento de áudio (o "ouvir pelo fone") de cada áudio da lista. O ícone fica verde quando todos estão sendo monitorados. Para o monitoramento funcionar, o OBS precisa ter um "Dispositivo de monitoramento" escolhido em Configurações > Áudio > Avançado.');
+};
+builders[PFX + 'transition'] = () => {
+  const d = dynSelect('Transição', 'transition', 'transitions', '— escolha —');
+  row('Duração (ms)', num('duration', ''));
+  check('Mostrar o nome no botão', 'showTitle', true);
+  refreshBtn(d.load); d.load();
+  note('Duração é opcional: deixe vazio para manter a atual.');
+};
+builders[PFX + 'studio-transition'] = () => {
+  const d = dynSelect('Efeito', 'transition', 'transitions', 'Manter a transição atual');
+  row('Duração (ms)', num('duration', ''));
+  refreshBtn(d.load); d.load();
+  note('Com o modo Estúdio ligado, envia o Preview para o Programa (o botão "Transição" do OBS). O ícone fica colorido quando o modo Estúdio está ativo; com ele desligado o botão mostra o alerta. Efeito e duração são opcionais.');
+};
+builders[PFX + 'hotkey'] = () => {
+  let entries = [];
+  const SEP = '\u0001';
+  const KEY_NAMES = { ESCAPE: 'Esc', RETURN: 'Enter', ENTER: 'Enter', BACKSPACE: 'Backspace', SPACE: 'Espaço', PAGEUP: 'PgUp', PAGEDOWN: 'PgDn', BRACKETLEFT: '[', BRACKETRIGHT: ']', MINUS: '-', EQUAL: '=', COMMA: ',', PERIOD: '.', SLASH: '/', BACKSLASH: '\\', SEMICOLON: ';', APOSTROPHE: "'", ASCIITILDE: '~', QUOTELEFT: '`' };
+  const fmtB = (b) => { if (!b || !b.key || b.key === 'OBS_KEY_NONE') return ''; let k = String(b.key).replace(/^OBS_KEY_/, ''); k = KEY_NAMES[k] || k.replace(/^NUM(\d)/, 'Num $1'); return [b.control && 'Ctrl', b.alt && 'Alt', b.shift && 'Shift', b.command && 'Cmd', k].filter(Boolean).join('+'); };
+  const fmtAll = (l) => (l || []).map(fmtB).filter(Boolean).join(' / ');
+  const parseStr = (v) => { for (const t of [v, String(v).replace(/\\"/g, '"')]) { try { const o = JSON.parse(t); return fmtAll(Array.isArray(o) ? o : o.bindings); } catch (e) {} } return ''; };
+  const keyMap = () => (settings.keyMap = settings.keyMap || {});
+  const keyOf = (e) => { const m = keyMap(); for (const n of [e.name].concat(e.alt || [])) if (m[e.context + SEP + n]) return m[e.context + SEP + n]; return e.key || ''; };
+  const labelOf = (e) => e.label + (keyOf(e) ? '   [' + keyOf(e) + ']' : '');
+
+  const sel = el('select'); row('Atalho', sel);
+  const info = el('div', { className: 'hint' }); $('body').append(info);
+  const showSel = () => { info.textContent = settings.hotkey ? 'Selecionado: ' + (settings.hotkeyLabel || settings.hotkey) : 'Nenhum atalho selecionado.'; };
+  const draw = () => {
+    sel.innerHTML = ''; sel.append(el('option', { value: '', textContent: '— escolha o atalho —' }));
+    const groups = {};
+    entries.forEach((e, i) => { (groups[e.group] = groups[e.group] || []).push([e, i]); });
+    Object.keys(groups).forEach((g) => {
+      const og = el('optgroup', { label: g });
+      groups[g].forEach(([e, i]) => og.append(el('option', { value: i, textContent: labelOf(e) })));
+      sel.append(og);
+    });
+    const cur = entries.findIndex((e) => e.name === settings.hotkey && e.context === (settings.hotkeyContext || ''));
+    if (cur >= 0) { sel.value = cur; }
+    else if (settings.hotkey) { sel.append(el('option', { value: 'saved', textContent: settings.hotkeyLabel || settings.hotkey })); sel.value = 'saved'; }
+  };
+  sel.onchange = () => {
+    if (sel.value === '') { settings.hotkey = ''; settings.hotkeyContext = ''; settings.hotkeyLabel = ''; }
+    else if (sel.value !== 'saved') { const e = entries[sel.value]; settings.hotkey = e.name; settings.hotkeyContext = e.context; settings.hotkeyLabel = e.group + ' › ' + labelOf(e); }
+    save(); showSel();
+  };
+  const load = async () => {
+    try { errNote(); entries = await ask('hotkeys'); draw(); } catch (e) { draw(); errNote(e); }
+  };
+  loaders.push(load);
+
+  const manual = text('hotkeyManual', 'Nome técnico, ex.: ReplayBuffer.Save', '');
+  manual.oninput = () => { settings.hotkeyManual = manual.value; settings.hotkey = manual.value.trim(); settings.hotkeyContext = ''; settings.hotkeyLabel = manual.value.trim(); save(); showSel(); };
+  row('Ou digite', manual);
+  refreshBtn(load);
+
+  // importar teclas dos arquivos do OBS
+  const file = el('input', { type: 'file', multiple: true, accept: '.json,.ini', style: 'display:none' });
+  document.body.append(file);
+  const imp = el('div', { className: 'hint' });
+  file.onchange = async () => {
+    const map = keyMap(); let n = 0;
+    for (const f of file.files) {
+      const txt = await f.text();
+      if (/\.ini$/i.test(f.name)) {
+        let inHk = false;
+        txt.split(/\r?\n/).forEach((ln) => {
+          const sec = /^\[(.+)\]\s*$/.exec(ln); if (sec) { inHk = sec[1] === 'Hotkeys'; return; }
+          if (!inHk) return; const i = ln.indexOf('='); if (i < 1) return;
+          const k = parseStr(ln.slice(i + 1).trim()); if (k) { map[SEP + ln.slice(0, i).trim()] = k; n++; }
+        });
+      } else {
+        let data; try { data = JSON.parse(txt); } catch (e) { continue; }
+        (data.sources || []).forEach((src) => {
+          Object.entries(src.hotkeys || {}).forEach(([name, arr]) => { const k = fmtAll(arr); if (k) { map[src.name + SEP + name] = k; n++; } });
+        });
+      }
+    }
+    save(); draw(); showSel();
+    imp.textContent = n ? 'Teclas importadas: ' + n + '. Elas aparecem entre [colchetes] na lista.' : 'Nenhuma tecla encontrada nesses arquivos.';
+  };
+  const b = el('button', { textContent: 'Mostrar as teclas dos atalhos…' }); b.onclick = () => file.click();
+  row('', b); $('body').append(imp);
+  note('Para mostrar as teclas, escolha os arquivos do OBS (pode selecionar os dois): cenas e fontes em %APPDATA%\\obs-studio\\basic\\scenes\\SUA-COLEÇÃO.json e atalhos gerais em %APPDATA%\\obs-studio\\basic\\profiles\\SEU-PERFIL\\basic.ini. O OBS só grava as mudanças nesses arquivos ao salvar/fechar; importe de novo se mudar uma tecla.');
+  showSel(); load();
+};
+function sceneForNew() {
+  const d = dynSelect('Adicionar na cena', 'scene', 'scenes', 'Cena atual (programa)');
+  refreshBtn(d.load); d.load();
+}
+builders[PFX + 'new-browser'] = () => {
+  row('Nome', text('name', 'Navegador'));
+  row('URL', text('url', 'https://', 'https://'));
+  row('Largura', num('width', 1920)); row('Altura', num('height', 1080));
+  sceneForNew();
+  note('Cada clique cria uma nova fonte de navegador (se o nome já existir, acrescenta 2, 3…).');
+};
+builders[PFX + 'new-media'] = () => {
+  const sel = select([['video', 'Dispositivo de captura de vídeo'], ['image', 'Imagem'], ['media', 'Arquivo de mídia (vídeo/áudio)']], 'type', 'video');
+  row('Tipo', sel);
+  row('Nome', text('name', 'automático'));
+  const fPath = row('Arquivo (caminho)', text('path', 'C:\\pasta\\arquivo.png'));
+  const fLoop = (check('Repetir (loop)', 'loop', false), $('body').lastChild);
+  const fFilter = row('Parte do nome do dispositivo', text('filter', 'vazio = primeiro disponível'));
+  const upd = () => { const v = sel.value; fPath.style.display = v === 'video' ? 'none' : ''; fLoop.style.display = v === 'media' ? '' : 'none'; fFilter.style.display = v === 'video' ? '' : 'none'; };
+  sel.addEventListener('change', upd); upd(); sceneForNew();
+};
+builders[PFX + 'new-audio'] = () => {
+  row('Tipo', select([['input', 'Entrada de áudio (microfone)'], ['output', 'Saída de áudio (som do PC)']], 'direction', 'input'));
+  row('Nome', text('name', 'automático'));
+  row('Parte do nome do dispositivo', text('filter', 'vazio = dispositivo padrão'));
+  sceneForNew();
+};
+builders[PFX + 'new-capture'] = () => {
+  row('Tipo', select([['window', 'Captura de janela'], ['game', 'Captura de jogo (Windows)'], ['monitor', 'Captura de monitor/tela']], 'mode', 'window'));
+  row('Nome', text('name', 'automático'));
+  row('Parte do título / monitor', text('filter', 'vazio = padrão do OBS'));
+  sceneForNew();
+  note('Se a janela/monitor não for encontrada, a fonte é criada mesmo assim e o botão mostra o alerta amarelo.');
+};
+['record', 'stream', 'toggle', 'save'].forEach((k) => {
+  builders[PFX + k] = () => note('Este botão não precisa de configuração além da conexão com o OBS (abaixo).');
+});
+
+builders[PFX + 'studio'] = () => {
+  if (inExtra) { note('Liga/desliga o Modo Estúdio.'); return; }
+  check('Segurar o botão aciona a transição (Preview → Programa)', 'holdTransition', true);
+  row('Segurar por (segundos)', num('longSeconds', 1));
+  note('Clique: liga/desliga o Modo Estúdio. Segurar: faz a transição do Preview para o Programa (só com o Modo Estúdio ligado). Com essa opção ligada, o clique age ao SOLTAR o botão; desmarque para o clique ser imediato.');
+};
+
+builders[PFX + 'shortcut'] = () => {
+  const inp = el('input', { type: 'text', placeholder: 'Clique aqui e aperte as teclas', value: settings.combo || '' });
+  const held = new Set();
+  const MOD = { ControlLeft: 'LCtrl', ControlRight: 'RCtrl', ShiftLeft: 'LShift', ShiftRight: 'RShift', AltLeft: 'LAlt', AltRight: 'RAlt', MetaLeft: 'LWin', MetaRight: 'RWin' };
+  const MODORDER = ['LCtrl', 'RCtrl', 'LShift', 'RShift', 'LAlt', 'RAlt', 'LWin', 'RWin'];
+  const NAMES = { Space: 'Space', Enter: 'Enter', Tab: 'Tab', Escape: 'Esc', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+    ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', NumpadAdd: 'Num+', NumpadSubtract: 'Num-', NumpadMultiply: 'Num*', NumpadDivide: 'Num/', NumpadDecimal: 'Num.', NumpadEnter: 'Enter' };
+  const keyName = (code) => {
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+    if (/^Digit\d$/.test(code)) return code.slice(5);
+    if (/^F\d{1,2}$/.test(code)) return code;
+    if (/^Numpad\d$/.test(code)) return 'Num' + code.slice(6);
+    return NAMES[code] || null;
+  };
+  inp.onkeydown = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (MOD[e.code]) { held.add(MOD[e.code]); return; }
+    const k = keyName(e.code); if (!k) return;
+    const mods = MODORDER.filter((x) => held.has(x));
+    // modificadores marcados pelo evento mas sem keydown próprio (ex.: foco recém-entrado)
+    const combo = mods.concat([k]).join('+');
+    inp.value = combo; set('combo', combo);
+  };
+  inp.onkeyup = (e) => { if (MOD[e.code]) held.delete(MOD[e.code]); };
+  inp.onblur = () => held.clear();
+  inp.oninput = () => set('combo', inp.value);
+  row('Atalho', inp);
+  const clr = el('button', { textContent: 'Limpar' }); clr.onclick = () => { set('combo', ''); renderFields(); }; row('', clr);
+  note('Clique no campo e aperte o atalho exatamente como você usa no Windows. O lado do Ctrl/Shift/Alt é respeitado: "LCtrl+F8" = Ctrl ESQUERDO + F8. Também dá para escrever: LCtrl+F8, RAlt+M, Win+F12, F13...');
+  const st = el('div', { className: 'status warn', textContent: 'Fabeta Atalhos: verificando…' });
+  $('body').append(st);
+  const ping = async () => {
+    try { const r = await fetch('http://127.0.0.1:47600/ping'); const j = await r.json(); st.textContent = j.ok ? 'Fabeta Atalhos: conectado' : 'Resposta inesperada'; st.className = 'status ' + (j.ok ? 'ok' : 'warn'); }
+    catch (e) { st.textContent = 'Fabeta Atalhos não está rodando: use o "Instalar Fabeta OBS Plugin.exe" (ele instala e deixa abrir sozinho com o Windows).'; st.className = 'status err'; }
+  };
+  ping();
+  note('O atalho é enviado ao Windows inteiro (como se você apertasse as teclas), então funciona com qualquer programa que reaja a ele (Voicemeeter, Discord, OBS, jogos, etc.).');
+};
+
+/* ---- conexão global ---- */
+const labels = { connected: ['Conectado ao OBS', 'ok'], connecting: ['Conectando…', 'warn'], disconnected: ['Sem conexão com o OBS', 'err'], auth_failed: ['Senha incorreta', 'err'] };
+function showStatus(p) {
+  const [txt, cls] = labels[p.status] || labels.disconnected; let t = txt;
+  if (p.status !== 'connected' && p.error && p.status !== 'connecting') t = p.error;
+  $('status').textContent = t; $('status').className = 'status ' + cls;
+  if (lastStatus !== 'connected' && p.status === 'connected') document.dispatchEvent(new Event('obs-connected'));
+  lastStatus = p.status;
+}
+$('apply').onclick = () => {
+  const s = { host: $('host').value.trim() || '127.0.0.1', port: parseInt($('port').value, 10) || 4455, password: $('password').value };
+  PIT.saveGlobal(s);
+  PIT.sendToPlugin({ event: 'connect', settings: s });
+};
+
+function fillCfg(s) {
+  if (!s) return;
+  if (s.host) $('host').value = s.host; if (s.port) $('port').value = s.port; if (s.password) $('password').value = s.password;
+}
+const EXTRA_NAMES = [['toggle', 'Buffer de Repetição (Ligar/Desligar)'], ['save', 'Salvar Replay'], ['record', 'Gravação (Iniciar/Encerrar)'],
+  ['stream', 'Live (Iniciar/Encerrar)'], ['scene', 'Trocar de Cena'], ['sources', 'Fontes (Várias de uma vez)'], ['mute', 'Mutar Áudios (Vários)'], ['monitor', 'Monitoramento de Áudio'],
+  ['transition', 'Efeito de Transição'], ['studio', 'Modo Estúdio (Ligar/Desligar)'], ['studio-transition', 'Transição (Modo Estúdio)'],
+  ['hotkey', 'Acionar Atalho do OBS'], ['shortcut', 'Atalho do Windows (Teclado)'], ['new-browser', 'Criar Fonte de Navegador'], ['new-media', 'Criar Captura de Vídeo/Imagem/Mídia'],
+  ['new-audio', 'Criar Entrada/Saída de Áudio'], ['new-capture', 'Criar Captura de Janela/Jogo/Monitor']];
+const nameOf = (k) => (EXTRA_NAMES.find((x) => x[0] === k) || [k, k])[1];
+const baseKey = () => action.slice(PFX.length);
+function renderFields() {
+  const root = $('fields'); root.innerHTML = '';
+  const extras = rootSettings.extras = Array.isArray(rootSettings.extras) ? rootSettings.extras : [];
+  if (scope !== 'main' && !extras[scope]) scope = 'main';
+  // abas: Principal | Extra 1 | Extra 2 | + Ação extra
+  const bar = el('div', { className: 'tabs' });
+  const tab = (label, sc) => { const b = el('button', { textContent: label, className: 'tab' + (sc === scope ? ' on' : '') }); b.onclick = () => { scope = sc; renderFields(); }; bar.append(b); };
+  tab('Principal', 'main'); extras.forEach((e, i) => tab('Extra ' + (i + 1), i));
+  const add = el('button', { textContent: '+ Ação extra', className: 'tab add', title: 'Soma outra ação do plugin ao mesmo clique' });
+  add.onclick = () => { extras.push({ action: 'scene', when: 'click', delay: 0, settings: {} }); scope = extras.length - 1; save(); renderFields(); };
+  bar.append(add); root.append(bar);
+  if (!extras.length) root.append(el('div', { className: 'hint', textContent: 'Quer fazer mais de uma coisa com 1 clique? Use "+ Ação extra" (ex.: trocar de cena + ativar um áudio + acionar um atalho).' }));
+  const body = el('div', { id: 'body' }); root.append(body);
+  loaders.length = 0;
+  inExtra = scope !== 'main';
+  if (scope === 'main') { settings = rootSettings; (builders[action] || (() => {}))(); return; }
+  const ex = extras[scope];
+  const a = el('select'); EXTRA_NAMES.forEach(([k, t]) => a.append(el('option', { value: k, textContent: t }))); a.value = ex.action;
+  a.onchange = () => { ex.action = a.value; ex.settings = {}; save(); renderFields(); };
+  row('Ação extra ' + (scope + 1), a);
+  const w = el('select'); [['click', 'No clique normal'], ['hold', 'Ao segurar o botão'], ['both', 'No clique e ao segurar']].forEach(([v, t]) => w.append(el('option', { value: v, textContent: t })));
+  w.value = ex.when || 'click'; w.onchange = () => { ex.when = w.value; save(); };
+  row('Quando', w);
+  const dl = el('input', { type: 'number', value: ex.delay || 0, min: 0 }); dl.oninput = () => { ex.delay = parseInt(dl.value, 10) || 0; save(); };
+  row('Esperar antes (ms)', dl);
+  ex.settings = ex.settings || {}; settings = ex.settings;
+  body.append(el('hr'));
+  (builders[PFX + ex.action] || (() => {}))();
+  const rm = el('button', { textContent: 'Remover esta ação extra', style: 'margin-top:10px' });
+  rm.onclick = () => { extras.splice(scope, 1); scope = 'main'; save(); renderFields(); };
+  body.append(rm);
+}
+window.FabetaPI = {
+  start(act, st, force) {
+    if (started || (!builders[act] && !force)) return;
+    started = true; action = act; rootSettings = settings = st || {};
+    renderFields();
+    PIT.sendToPlugin({ event: 'getStatus' });
+  },
+  onGlobal: fillCfg,
+  onMessage(p) {
+    if (!p) return;
+    if (p.event === 'status') { if (!cfgFilled && p.cfg) { fillCfg(p.cfg); cfgFilled = true; } showStatus(p); }
+    else if (p.event === 'list' && waiters.has(p.reqId)) {
+      const w = waiters.get(p.reqId); waiters.delete(p.reqId);
+      p.error ? w.reject(new Error(p.error)) : w.resolve(p.data);
+    }
+  }
+};
+
+/* Transporte do Property Inspector: Stream Dock / Elgato */
+(function () {
+  let ws = null, uuid = null, info = {};
+  const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+  window.PIT = {
+    saveSettings: (s) => send({ event: 'setSettings', context: uuid, payload: s }),
+    saveGlobal: (s) => send({ event: 'setGlobalSettings', context: uuid, payload: s }),
+    sendToPlugin: (p) => send({ event: 'sendToPlugin', action: info.action, context: uuid, payload: p })
+  };
+  window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, inInfo, inActionInfo) {
+    uuid = inUUID;
+    try { info = JSON.parse(inActionInfo); } catch (e) {}
+    ws = new WebSocket('ws://127.0.0.1:' + port);
+    ws.onopen = () => {
+      send({ event: registerEvent, uuid });
+      send({ event: 'getGlobalSettings', context: uuid });
+      FabetaPI.start(info.action, (info.payload && info.payload.settings) || {});
+    };
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.event === 'didReceiveGlobalSettings') FabetaPI.onGlobal((m.payload && m.payload.settings) || {});
+      else if (m.event === 'sendToPropertyInspector') FabetaPI.onMessage(m.payload);
+    };
+  };
+})();
+
+</script>
+</body>
+</html>

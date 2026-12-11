@@ -439,6 +439,14 @@ async function loadMine() {
     nm.className = 'nm';
     nm.textContent = p.name;
     nm.title = `${p.name}\n${p.borrowed ? p.source + '\\' : ''}${p.folder}`;
+    if (p.bundled) {
+      const tag = document.createElement('span');
+      tag.className = 'pill on';
+      tag.style.marginLeft = '6px';
+      tag.textContent = 'incluído no FBT Deck';
+      tag.title = 'Vem instalado junto com o FBT Deck';
+      nm.appendChild(tag);
+    }
     if (p.borrowed) {
       const tag = document.createElement('span');
       tag.className = 'pill';
@@ -450,8 +458,12 @@ async function loadMine() {
     const small = document.createElement('small');
     small.textContent = [p.version && `v${p.version}`, p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão', p.kind === 'ulanzi' && 'formato Ulanzi'].filter(Boolean).join(' · ');
     nm.appendChild(small);
-    const btn = document.createElement('button');
-    if (p.borrowed) {
+    let btn = document.createElement('button');
+    if (p.bundled) {
+      btn = document.createElement('span');
+      btn.className = 'done';
+      btn.textContent = 'sempre disponível';
+    } else if (p.borrowed) {
       // Emprestado: só sai da aba Ações; a pasta do outro Stream Deck não é tocada.
       btn.textContent = 'Remover';
       btn.title = 'Tira da aba Ações. O plugin continua intacto na pasta do outro programa.';

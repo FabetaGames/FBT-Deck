@@ -284,10 +284,13 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   ok(typeof savedCfg.sources[el.path] === 'object' && Array.isArray(savedCfg.sources[el.path].use), 'escolhas ficam salvas no config.json');
 
   // ---------- meus plugins: listar e apagar ----------
+  const ownOnly = (r) => r.plugins.filter((p) => !p.bundled);
   let mine = await getJ('/api/myplugins');
+  ok(mine.plugins.some((p) => p.bundled && p.name === 'Fabeta OBS Plugin'), 'Fabeta OBS Plugin aparece como incluído');
+  mine = { plugins: ownOnly(mine) };
   ok(mine.plugins.length === 2 && mine.plugins.every((p) => !p.borrowed) && mine.plugins.find((p) => p.uuid === 'com.fake.vendor').usedBy === 1, 'lista meus plugins e quantos botões usam cada um');
   ok((await post('/api/myplugins/delete', { folder: 'com.fake.two.sdPlugin' })).ok, 'apaga um plugin');
-  mine = await getJ('/api/myplugins');
+  mine = { plugins: ownOnly(await getJ('/api/myplugins')) };
   ok(mine.plugins.length === 1 && !fs.existsSync(path.join(dataDir, 'plugins', 'com.fake.two.sdPlugin')), 'pasta do plugin apagado some');
   ok((await post('/api/myplugins/delete', { folder: '..' })).status === 400, 'recusa apagar fora da pasta de plugins');
   ok(fs.existsSync(two), 'o plugin original da Elgato não é tocado');

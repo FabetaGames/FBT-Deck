@@ -34,7 +34,7 @@ jobs:
           $lic = Join-Path (Split-Path $node) 'LICENSE'
           if (Test-Path $lic) { Copy-Item $lic dist/runtime/LICENSE-node.txt }
           Copy-Item host/host.js, host/package.json dist/host/
-          Copy-Item host/src, host/public, host/builtin dist/host/ -Recurse
+          Copy-Item host/src, host/public, host/builtin, host/bundled-plugins dist/host/ -Recurse
           & dist/runtime/node.exe --version
 
       - name: Compilar FBTDeck.exe (app da bandeja)
@@ -52,7 +52,7 @@ jobs:
           if (!(Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.6.0' }
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.0' }
           & $iscc /Q "/DAppVersion=$ver" windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-Item out\FBT-Deck-Mobile-Setup.exe | Select-Object Name, Length
@@ -79,6 +79,9 @@ jobs:
           $state = Invoke-RestMethod http://127.0.0.1:3900/api/state
           "PIN gerado: $($state.pin)  |  ações: $(($state.plugins | ForEach-Object { $_.actions.Count } | Measure-Object -Sum).Sum)"
           if (!(Test-Path "$env:APPDATA\FBT Deck Mobile\plugins")) { throw 'pasta de plugins do usuário não foi criada' }
+          $acts = @($state.plugins | ForEach-Object { $_.actions } | ForEach-Object { $_.uuid })
+          if (-not ($acts -contains 'com.obsreplay.streamdock.toggle')) { throw 'Fabeta OBS Plugin não veio instalado' }
+          'Fabeta OBS Plugin incluído: OK'
           Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"
 
           # Segunda abertura não pode criar outro host (instância única).

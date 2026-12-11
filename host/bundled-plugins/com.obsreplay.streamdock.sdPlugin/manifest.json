@@ -1,0 +1,359 @@
+{
+  "SDKVersion": 2,
+  "Name": "Fabeta OBS Plugin",
+  "Description": "Controle o OBS Studio pelo seu controlador: buffer de repetição, gravação, live, cenas, fontes, áudios, transições, modo estúdio, atalhos e criação de fontes (via obs-websocket v5).",
+  "Author": "Fabeta",
+  "Version": "1.1.0",
+  "Icon": "images/pluginIcon",
+  "Category": "Fabeta OBS Plugin",
+  "CategoryIcon": "images/category",
+  "CodePath": "plugin/index.html",
+  "PropertyInspectorPath": "pi2.html",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "10.11"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "4.1"
+  },
+  "Actions": [
+    {
+      "UUID": "com.obsreplay.streamdock.toggle",
+      "Name": "Buffer de Repetição (Ligar/Desligar)",
+      "Icon": "images/a_toggle",
+      "Tooltip": "Liga ou desliga o Buffer de Repetição do OBS. O ícone verde indica que está ativo.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/toggle_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/toggle_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.save",
+      "Name": "Salvar Replay",
+      "Icon": "images/a_save",
+      "Tooltip": "Salva os últimos segundos do Buffer de Repetição em um arquivo (o buffer precisa estar ativo).",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/save",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.record",
+      "Name": "Gravação (Iniciar/Encerrar)",
+      "Icon": "images/a_record",
+      "Tooltip": "Inicia ou encerra a gravação. Vermelho = gravando.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/record_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/record_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.stream",
+      "Name": "Live (Iniciar/Encerrar)",
+      "Icon": "images/a_stream",
+      "Tooltip": "Inicia ou encerra a transmissão. Vermelho = ao vivo.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/stream_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/stream_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.scene",
+      "Name": "Trocar de Cena",
+      "Icon": "images/a_scene",
+      "Tooltip": "Muda para a cena escolhida. Verde = cena atual.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/scene_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/scene_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.sources",
+      "Name": "Fontes (Várias de uma vez)",
+      "Icon": "images/a_sources",
+      "Tooltip": "Mostra/oculta várias fontes com 1 clique.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/sources_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/sources_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.mute",
+      "Name": "Mutar Áudios (Vários)",
+      "Icon": "images/a_mute",
+      "Tooltip": "Muta/desmuta um ou mais áudios com 1 clique. Vermelho = mudo.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/mute_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/mute_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.monitor",
+      "Name": "Monitoramento de Áudio",
+      "Icon": "images/a_monitor",
+      "Tooltip": "Liga/desliga o monitoramento (ouvir pelo fone) de um ou mais áudios. Verde = monitorando.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/monitor_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/monitor_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.transition",
+      "Name": "Efeito de Transição",
+      "Icon": "images/a_transition",
+      "Tooltip": "Troca o efeito de transição (e opcionalmente a duração).",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/transition_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/transition_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.studio",
+      "Name": "Modo Estúdio (Ligar/Desligar)",
+      "Icon": "images/a_studio",
+      "Tooltip": "Ativa/desativa o modo estúdio.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/studio_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/studio_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.studio-transition",
+      "Name": "Transição (Modo Estúdio)",
+      "Icon": "images/a_studio_trans",
+      "Tooltip": "No modo Estúdio, envia o Preview para o Programa (botão Transição do OBS).",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/studio_trans_off",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        },
+        {
+          "Image": "images/studio_trans_on",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.hotkey",
+      "Name": "Acionar Atalho do OBS",
+      "Icon": "images/a_hotkey",
+      "Tooltip": "Aciona um atalho existente do OBS.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/hotkey",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.shortcut",
+      "Name": "Atalho do Windows (Teclado)",
+      "Icon": "images/a_shortcut",
+      "Tooltip": "Aperta um atalho de teclado do Windows (ex.: Ctrl esquerdo + F8). Funciona com qualquer programa.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/shortcut",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.new-browser",
+      "Name": "Criar Fonte de Navegador",
+      "Icon": "images/a_new_browser",
+      "Tooltip": "Cria uma nova fonte de navegador (URL).",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/new_browser",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.new-media",
+      "Name": "Criar Captura de Vídeo/Imagem/Mídia",
+      "Icon": "images/a_new_media",
+      "Tooltip": "Cria captura de vídeo, imagem ou arquivo de mídia.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/new_media",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.new-audio",
+      "Name": "Criar Entrada/Saída de Áudio",
+      "Icon": "images/a_new_audio",
+      "Tooltip": "Cria captura de entrada (mic) ou saída (som do PC).",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/new_audio",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    },
+    {
+      "UUID": "com.obsreplay.streamdock.new-capture",
+      "Name": "Criar Captura de Janela/Jogo/Monitor",
+      "Icon": "images/a_new_capture",
+      "Tooltip": "Cria captura de janela, jogo ou monitor.",
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "pi2.html",
+      "States": [
+        {
+          "Image": "images/new_capture",
+          "TitleAlignment": "bottom",
+          "FontSize": "12",
+          "Title": ""
+        }
+      ]
+    }
+  ]
+}

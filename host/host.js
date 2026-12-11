@@ -51,8 +51,13 @@ const srcUse = (p) => {
   const v = cfg.sources[p];
   return v && typeof v === 'object' && Array.isArray(v.use) ? v.use : [];
 };
+// Plugins que já vêm com o FBT Deck (ex.: Fabeta OBS Plugin). Ficam depois da pasta do usuário,
+// então uma cópia mais nova que o usuário instalar tem prioridade.
+const bundledPlugins = path.join(__dirname, 'bundled-plugins');
 const effectiveDirs = () => [
-  ...cfg.pluginDirs,
+  ...cfg.pluginDirs.slice(0, 1),
+  bundledPlugins,
+  ...cfg.pluginDirs.slice(1),
   ...Object.entries(cfg.sources).map(([p, v]) => {
     if (!fs.existsSync(p)) return null;
     if (v === 'use') return p; // formato antigo: até migrar
@@ -80,7 +85,7 @@ const sourceMgr = {
     if (this.scanning) return;
     this.scanning = true;
     try {
-      this.found = await sources.findPluginFolders({ exclude: [userPlugins, ...cfg.pluginDirs] });
+      this.found = await sources.findPluginFolders({ exclude: [userPlugins, bundledPlugins, ...cfg.pluginDirs] });
       let added = 0;
       for (const f of this.found) if (!(f.path in cfg.sources)) { cfg.sources[f.path] = { use: [] }; added++; }
       if (added) {
@@ -91,7 +96,7 @@ const sourceMgr = {
     this.scanning = false;
   },
   async list() {
-    const mine = sources.listPluginsIn(userPlugins);
+    const mine = [...sources.listPluginsIn(userPlugins), ...sources.listPluginsIn(bundledPlugins)];
     const mineKeys = new Set(mine.flatMap((p) => [p.folder.toLowerCase(), p.uuid.toLowerCase()]));
     const items = Object.keys(cfg.sources).map((p) => {
       const c = sources.countPlugins(p);
@@ -148,6 +153,12 @@ const sourceMgr = {
   mine() {
     const own = sources.listPluginsIn(userPlugins).map((pl) => ({ ...pl, usedBy: deck.usageOf(pl.uuid), borrowed: false }));
     const ownIds = new Set(own.map((p) => p.uuid.toLowerCase()));
+    // Incluídos no FBT Deck: não dá para apagar (vêm com o programa); se houver cópia do usuário, ela vale.
+    for (const pl of sources.listPluginsIn(bundledPlugins)) {
+      if (ownIds.has(pl.uuid.toLowerCase())) continue;
+      own.push({ ...pl, usedBy: deck.usageOf(pl.uuid), borrowed: false, bundled: true });
+      ownIds.add(pl.uuid.toLowerCase());
+    }
     const borrowed = [];
     for (const p of Object.keys(cfg.sources)) {
       const use = new Set(srcUse(p).map((f) => f.toLowerCase()));

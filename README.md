@@ -39,6 +39,16 @@ No ícone da bandeja você encontra:
 
 Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e são mantidos nas atualizações. Para atualizar, basta rodar o instalador novo por cima.
 
+### Plugins incluídos
+
+O **Fabeta OBS Plugin** já vem instalado com o FBT Deck. Ele traz 17 ações para controlar o OBS Studio: buffer de repetição, gravação, live, cenas, fontes, áudios, transições, modo estúdio, atalhos e criação de fontes. Ele aparece direto na aba Ações e em Meus plugins, com a etiqueta *incluído no FBT Deck*.
+
+- **No OBS:** vá em Ferramentas → Configurações do Servidor WebSocket → Ativar (porta 4455; a senha é opcional). No FBT Deck, abra a configuração de qualquer botão do plugin, vá em "Conexão com o OBS" e clique em **Salvar e conectar**.
+- A ação **Atalho do Windows (Teclado)** precisa do programa auxiliar *Fabeta Atalhos*, que não vem junto. As outras ações funcionam só com o OBS.
+- Se você colocar uma versão mais nova do plugin em Meus plugins (Abrir pasta), ela tem prioridade sobre a incluída.
+
+Os plugins incluídos ficam em `host/bundled-plugins/`. O `css/sdpi.css` do Fabeta OBS Plugin vem do SDK do Stream Deck da Elgato (licença MIT).
+
 ### Plugins da Elgato, Mirabox, Ulanzi e outros (aba "Outros plugins")
 
 Ao abrir, o FBT Deck procura sozinho as pastas de plugins de outros softwares de Stream Deck instalados no PC (Elgato Stream Deck, Mirabox Stream Dock, Ulanzi Studio, AJAZZ...). Eles aparecem na aba **Outros plugins**, à direita da configuração, separados por software e com uma busca por nome.
@@ -158,7 +168,7 @@ Para compilar localmente, abra a pasta `android/` no Android Studio, ou rode `gr
 cd host && npm test
 ```
 
-O teste sobe o host com dados temporários e simula o celular e o Property Inspector. O teste do plugin HTML precisa de Chrome ou Edge instalado.
+O teste sobe o host com dados temporários e simula o celular e o Property Inspector. Ele também testa a atualização de versões antigas e roda o Fabeta OBS Plugin contra um OBS simulado (obs-websocket v5). O teste do plugin HTML precisa de Chrome ou Edge instalado.
 
 ## Próximas etapas
 
