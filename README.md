@@ -37,6 +37,8 @@ No ícone da bandeja você encontra:
 - **Abrir pasta de plugins:** copie para lá as pastas `*.sdPlugin` e clique em *Recarregar plugins* na configuração.
 - **Iniciar com o Windows**, **Reiniciar**, **Ver log** e **Sair**.
 
+A opção **Iniciar com o Windows** também fica no topo da página de configuração. As duas mudam a mesma configuração, então ficam sempre iguais.
+
 Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e são mantidos nas atualizações. Para atualizar, basta rodar o instalador novo por cima.
 
 ### Plugins incluídos
@@ -125,6 +127,7 @@ O FBT Deck responde na porta 80, a porta padrão da web, por isso o endereço n�
 
 Um endereço `.com` (como `fbtdeck.com`) não serve para isso: ele é procurado na internet, e não no seu PC.
 
+- **Trocar de página arrastando:** arraste para a esquerda (próxima) ou para a direita (anterior). Para um arrasto não apertar nada sem querer, o botão aciona ao soltar o dedo ou ao segurar parado. Isso pode ser desligado no **⚙** ("Arrastar para os lados troca de página"), e aí o botão volta a acionar no instante do toque.
 - **Tela cheia (sem a barra de endereço):** no Android, basta tocar na tela; o FBT Deck entra em tela cheia sozinho. Isso pode ser desligado no botão **⚙**, que também tem a opção "Tela cheia agora".
 - **iPhone/iPad:** o Safari não deixa esconder a barra numa página comum. Toque em **Compartilhar → Adicionar à Tela de Início** e abra pelo ícone novo, que abre sem a barra. O botão ⚙ mostra esse passo a passo.
 

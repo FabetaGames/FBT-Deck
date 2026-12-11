@@ -557,6 +557,19 @@ $('applyGrid').onclick = act(async () => { await api('/api/grid', { cols: +$('co
 $('openPlugins').onclick = act(() => api('/api/open-plugins', {}));
 $('reload').onclick = act(async () => { await api('/api/reload', {}); await load(); await loadMine(); });
 
+// ---------------- iniciar com o Windows ----------------
+async function loadAutostart() {
+  const r = await api('/api/autostart');
+  $('autoWrap').hidden = !r.supported;
+  $('autoStart').checked = !!r.enabled;
+}
+$('autoStart').onchange = act(async () => {
+  const r = await api('/api/autostart', { enabled: $('autoStart').checked });
+  $('autoStart').checked = !!r.enabled;
+});
+// O menu do ícone perto do relógio muda a mesma opção: confere de novo quando a página volta ao foco.
+window.addEventListener('focus', () => loadAutostart().catch(() => {}));
+
 // ---------------- QR code para conectar o celular ----------------
 function showQr() {
   const sel = $('qrUrl');
@@ -596,4 +609,4 @@ function live() {
   ws.onclose = () => setTimeout(live, 2000);
 }
 
-load().then(() => { live(); loadSources().catch(() => {}); if (location.hash === '#qr') showQr(); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });
+load().then(() => { live(); loadSources().catch(() => {}); loadAutostart().catch(() => {}); if (location.hash === '#qr') showQr(); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });

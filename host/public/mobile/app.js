@@ -70,7 +70,7 @@ document.addEventListener('visibilitychange', () => {
 const send = (m) => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 
 function handle(m) {
-  if (m.type === 'layout') { layout = m; build(); pager(); }
+  if (m.type === 'layout') { layout = m; build(); pager(); if (slideDir) slideIn(); }
   else if (m.type === 'key') { const el = els.get(m.key.id); if (el) paint(el, m.key); }
   else if (m.type === 'feedback') feedback(m.id, m.kind);
   else if (m.type === 'pong') lastPong = Date.now();
@@ -87,7 +87,6 @@ function build() {
     el.className = 'key';
     el.dataset.id = k.id;
     el.innerHTML = '<img alt=""><div class="t"></div>';
-    bindTouch(el);
     els.set(k.id, el);
     paint(el, k);
     deckEl.appendChild(el);
@@ -145,26 +144,103 @@ function feedback(id, kind) {
 }
 
 // ---------- toques (multitoque, cada tecla segue seu próprio dedo) ----------
-function bindTouch(el) {
-  let pointer = null;
-  const up = (e) => {
-    if (pointer !== e.pointerId) return;
-    pointer = null;
-    el.classList.remove('pressed');
-    send({ type: 'release', id: el.dataset.id });
-  };
-  el.addEventListener('pointerdown', (e) => {
-    if (pointer !== null || el.classList.contains('empty')) return;
-    pointer = e.pointerId;
-    try { el.setPointerCapture(e.pointerId); } catch {}
-    el.classList.add('pressed');
-    vibrate(10);
-    send({ type: 'press', id: el.dataset.id });
-  });
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
-  el.addEventListener('lostpointercapture', up);
+// ---------- toques e arrastar para trocar de página ----------
+// Cada dedo é seguido separadamente (multitoque). Com "arrastar para trocar de página" ligado e mais de
+// uma página, o botão só é acionado quando o dedo NÃO arrasta: no toque rápido (press+release ao soltar)
+// ou ao segurar parado por 150 ms (press na hora; release ao soltar, para ações de "segurar").
+const HOLD_MS = 150, SLOP = 12, SWIPE_MIN = 60;
+const touches = new Map(); // pointerId -> estado
+let swipeLock = false;      // só um arrasto de página por vez
+const swipeActive = () => swipeEnabled && layout && layout.pages > 1;
+
+function keyAt(target) {
+  const el = target && target.closest ? target.closest('.key') : null;
+  return el && !el.classList.contains('empty') ? el : null;
 }
+function doPress(t) {
+  if (!t.key || t.pressed) return;
+  t.pressed = true;
+  vibrate(10);
+  send({ type: 'press', id: t.key.dataset.id });
+}
+function endTouch(t, cancelled) {
+  clearTimeout(t.timer);
+  if (t.key) t.key.classList.remove('pressed');
+  if (t.swiping) {
+    swipeLock = false;
+    const dx = t.lastX - t.x;
+    if (!cancelled && Math.abs(dx) >= SWIPE_MIN) {
+      slideOut(dx < 0 ? 1 : -1);
+      return;
+    }
+    deckEl.style.transition = 'transform .15s';
+    deckEl.style.transform = '';
+    return;
+  }
+  if (!t.key) return;
+  if (!t.pressed && !cancelled) doPress(t);                 // toque rápido
+  if (t.pressed) send({ type: 'release', id: t.key.dataset.id });
+}
+deckEl.addEventListener('pointerdown', (e) => {
+  const key = keyAt(e.target);
+  const t = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, key, pressed: false, swiping: false, timer: null };
+  touches.set(e.pointerId, t);
+  try { deckEl.setPointerCapture(e.pointerId); } catch {}
+  if (key) key.classList.add('pressed');
+  if (!swipeActive()) { doPress(t); return; }               // sem arrastar: aciona na hora, como antes
+  if (key) t.timer = setTimeout(() => { if (!t.swiping) doPress(t); }, HOLD_MS);
+});
+deckEl.addEventListener('pointermove', (e) => {
+  const t = touches.get(e.pointerId);
+  if (!t || t.pressed || !swipeActive()) return;
+  const dx = e.clientX - t.x, dy = e.clientY - t.y;
+  t.lastX = e.clientX;
+  if (!t.swiping && Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy) * 1.2 && !swipeLock) {
+    t.swiping = true;
+    swipeLock = true;
+    clearTimeout(t.timer);
+    if (t.key) t.key.classList.remove('pressed');
+  }
+  if (t.swiping) {
+    deckEl.style.transition = 'none';
+    deckEl.style.transform = `translateX(${dx * 0.6}px)`;
+  } else if (Math.abs(dy) > SLOP * 2) {                     // mexeu muito na vertical: não é toque nem arrasto
+    clearTimeout(t.timer);
+    if (t.key) t.key.classList.remove('pressed');
+    t.key = null;
+  }
+});
+const finish = (cancelled) => (e) => {
+  const t = touches.get(e.pointerId);
+  if (!t) return;
+  touches.delete(e.pointerId);
+  endTouch(t, cancelled);
+};
+deckEl.addEventListener('pointerup', finish(false));
+deckEl.addEventListener('pointercancel', finish(true));
+
+// Animação: a página atual sai para o lado; quando o novo layout chega, a próxima entra do outro lado.
+let slideDir = 0;
+function slideOut(dir) {
+  slideDir = dir;
+  deckEl.style.transition = 'transform .12s ease-in, opacity .12s';
+  deckEl.style.transform = `translateX(${dir > 0 ? -40 : 40}%)`;
+  deckEl.style.opacity = '0';
+  send({ type: 'page', page: (layout.page + dir + layout.pages) % layout.pages });
+  setTimeout(() => { if (slideDir) slideIn(); }, 600); // se a resposta demorar, volta ao normal
+}
+function slideIn() {
+  const dir = slideDir;
+  slideDir = 0;
+  deckEl.style.transition = 'none';
+  deckEl.style.transform = `translateX(${dir > 0 ? 40 : -40}%)`;
+  deckEl.style.opacity = '0';
+  void deckEl.offsetWidth;
+  deckEl.style.transition = 'transform .16s ease-out, opacity .16s';
+  deckEl.style.transform = '';
+  deckEl.style.opacity = '';
+}
+
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---------- páginas ----------
@@ -194,6 +270,7 @@ const canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled)
 const isIOS = /iP(hone|od|ad)/.test(navigator.platform) || (navigator.userAgent.includes('Mac') && 'ontouchend' in document);
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 let autoFs = store.get(AUTO_FS_KEY, '1') === '1';
+var swipeEnabled = store.get('fbtdeck-swipe', '1') === '1'; // arrastar para os lados troca de página
 
 async function enterFs() {
   const el = document.documentElement;
@@ -225,15 +302,17 @@ document.addEventListener('pointerdown', () => {
 if (canFs && autoFs && !fsElement()) setTimeout(() => toast('Toque na tela para entrar em tela cheia'), 800);
 
 // Painel de opções
-$('opts').hidden = inApp;
+$('opts').hidden = false;
 $('opts').onclick = () => {
   $('fsOpts').hidden = !canFs;
   $('iosTip').hidden = !(isIOS && !standalone);
   $('autoFs').checked = autoFs;
+  $('swipeOpt').checked = swipeEnabled;
   $('sheet').hidden = false;
 };
 $('fsNow').onclick = () => { $('sheet').hidden = true; enterFs(); };
 $('autoFs').onchange = () => { autoFs = $('autoFs').checked; store.set(AUTO_FS_KEY, autoFs ? '1' : '0'); };
+$('swipeOpt').onchange = () => { swipeEnabled = $('swipeOpt').checked; store.set('fbtdeck-swipe', swipeEnabled ? '1' : '0'); };
 $('sheetClose').onclick = () => ($('sheet').hidden = true);
 $('sheetRepair').onclick = () => { $('sheet').hidden = true; $('repair').onclick(); };
 if (isIOS && !standalone && !store.get('fbtdeck-iostip', '')) {

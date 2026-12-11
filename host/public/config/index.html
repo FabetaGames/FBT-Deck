@@ -82,6 +82,8 @@
   .seg button { flex:1; border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
   .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   button.danger { border-color:#7a2a2a; color:#ff9b9b; } button.danger:hover { background:#3a1616; }
+  header #autoWrap { margin-left:auto; margin-top:0; font-size:13px; color:var(--text); cursor:pointer; }
+  header #autoWrap:not([hidden]) + #qrBtn { margin-left:0; }
   header #qrBtn { margin-left:auto; }
   .modal { position:fixed; inset:0; background:#000b; display:grid; place-items:center; z-index:10; padding:16px; }
   .modal .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; max-width:440px; width:100%; text-align:center; }
@@ -120,6 +122,7 @@
   <h1>FBT Deck</h1>
   <div>PIN do celular: <span class="pin" id="pin">······</span></div>
   <div class="muted">Abra no celular: <span id="urls">…</span></div>
+  <label class="chk" id="autoWrap" hidden title="Abre o FBT Deck sozinho (perto do relógio) quando o Windows liga"><input type="checkbox" id="autoStart"> Iniciar com o Windows</label>
   <button id="qrBtn" class="primary" type="button">📱 Conectar celular (QR code)</button>
 </header>
 

@@ -184,6 +184,12 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
           deck.moveKey(String(b.from), String(b.to), toPage);
           return sendJSON(res, 200, { ok: true });
         }
+        if (p === '/api/autostart') {
+          const autostart = require('./autostart');
+          if (req.method === 'GET') return sendJSON(res, 200, await autostart.status());
+          const b = await readBody(req);
+          return sendJSON(res, 200, await autostart.set(!!b.enabled));
+        }
         if (req.method === 'POST' && p === '/api/style') {
           const b = await readBody(req);
           const { id, ...patch } = b;

@@ -103,7 +103,7 @@ jobs:
           if (!(Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.7.1' }
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.8.0' }
           & $iscc /Q "/DAppVersion=$ver" windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-Item out\FBT-Deck-Mobile-Setup.exe | Select-Object Name, Length
@@ -140,6 +140,17 @@ jobs:
           for ($i = 0; $i -lt 40 -and -not $pong; $i++) { Start-Sleep -Milliseconds 500; try { $pong = Invoke-RestMethod http://127.0.0.1:47600/ping -TimeoutSec 2 } catch {} }
           if (-not $pong -or -not $pong.ok) { Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"; throw 'o FBT Deck não abriu o Fabeta Atalhos' }
           'Fabeta Atalhos aberto pelo FBT Deck: OK'
+          # "Iniciar com o Windows" pela página de configuração (mesma entrada do instalador e do menu da bandeja).
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $a = Invoke-RestMethod http://127.0.0.1:3900/api/autostart
+          if (-not $a.supported -or -not $a.enabled) { throw "autostart deveria estar ligado (instalado com /TASKS=autostart): $($a | ConvertTo-Json -Compress)" }
+          $a = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3900/api/autostart -ContentType 'application/json' -Body '{"enabled":false}'
+          if ($a.enabled -or (Get-ItemProperty $runKey -Name 'FBT Deck Mobile' -ErrorAction SilentlyContinue)) { throw 'desligar o autostart pela página não funcionou' }
+          $a = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3900/api/autostart -ContentType 'application/json' -Body '{"enabled":true}'
+          $v = (Get-ItemProperty $runKey -Name 'FBT Deck Mobile' -ErrorAction SilentlyContinue).'FBT Deck Mobile'
+          if (-not $a.enabled -or $v -notmatch 'FBTDeck\.exe" --minimizado') { throw "ligar o autostart pela página não funcionou: $v" }
+          'Iniciar com o Windows pela página (liga/desliga): OK'
+
           # Endereço sem ":3900": o FBT Deck também responde na porta 80.
           $st = Get-Content "$env:APPDATA\FBT Deck Mobile\status.json" -Raw | ConvertFrom-Json
           "status.json: porta do celular = $($st.phonePort)"
@@ -159,6 +170,7 @@ jobs:
           Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
           Start-Sleep 3
           if (Test-Path "$app\FBTDeck.exe") { throw 'desinstalação deixou arquivos' }
+          if (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'FBT Deck Mobile' -ErrorAction SilentlyContinue) { throw 'desinstalação deixou o início automático no registro' }
           netsh advfirewall firewall show rule name="FBT Deck Mobile" | Out-Null
           if ($LASTEXITCODE -eq 0) { throw 'regra do firewall ficou depois de desinstalar' }
           $left = @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$app\runtime\node.exe" })
