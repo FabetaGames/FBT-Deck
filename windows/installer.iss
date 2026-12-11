@@ -61,6 +61,7 @@ Filename: "{app}\FBTDeck.exe"; Description: "Abrir o FBT Deck agora"; Flags: now
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM FBTDeck.exe /T /F"; Flags: runhidden; RunOnceId: "StopTray"
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM FabetaAtalhos.exe /F"; Flags: runhidden; RunOnceId: "StopAtalhos"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Get-Process node -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{app}\runtime\node.exe' } | Stop-Process -Force"""; Flags: runhidden; RunOnceId: "StopHost"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""FBT Deck Mobile"""; Flags: runhidden; RunOnceId: "DelFirewall"
 
@@ -71,6 +72,7 @@ var
   Code: Integer;
 begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM FBTDeck.exe /T /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM FabetaAtalhos.exe /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -Command "Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''*\FBT Deck Mobile\runtime\node.exe'' } | Stop-Process -Force"',
     '', SW_HIDE, ewWaitUntilTerminated, Code);

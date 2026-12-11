@@ -20,7 +20,7 @@ Quem roda os plugins é o PC, do mesmo jeito que o software oficial faria. O cel
 | Pasta | O que tem |
 |---|---|
 | `host/` | Host do PC: Node.js puro, **sem dependências**, com uso de RAM em torno de 50 MB |
-| `windows/` | App da bandeja (`FBTDeck.exe`, em C#), ícone e script do instalador (Inno Setup) |
+| `windows/` | App da bandeja (`FBTDeck.exe`), Fabeta Atalhos (`FabetaAtalhos.cs`), ícone e script do instalador (Inno Setup) |
 | `android/` | App Android em Java puro (WebView), sem bibliotecas extras |
 | `.github/workflows/` | Gera o instalador do Windows e o APK, e testa o host, a cada push |
 
@@ -44,7 +44,8 @@ Os dados (perfil, PIN e plugins seus) ficam em `%APPDATA%\FBT Deck Mobile` e sã
 O **Fabeta OBS Plugin** já vem instalado com o FBT Deck. Ele traz 17 ações para controlar o OBS Studio: buffer de repetição, gravação, live, cenas, fontes, áudios, transições, modo estúdio, atalhos e criação de fontes. Ele aparece direto na aba Ações e em Meus plugins, com a etiqueta *incluído no FBT Deck*.
 
 - **No OBS:** vá em Ferramentas → Configurações do Servidor WebSocket → Ativar (porta 4455; a senha é opcional). No FBT Deck, abra a configuração de qualquer botão do plugin, vá em "Conexão com o OBS" e clique em **Salvar e conectar**.
-- A ação **Atalho do Windows (Teclado)** precisa do programa auxiliar *Fabeta Atalhos*, que não vem junto. As outras ações funcionam só com o OBS.
+- A ação **Atalho do Windows (Teclado)** usa o **Fabeta Atalhos**, que vem dentro da pasta do plugin (`atalhos/FabetaAtalhos.exe`). O FBT Deck abre esse programa sozinho quando um botão usa o plugin e fecha junto com ele. Por segurança, ele só aceita pedidos do próprio FBT Deck: sites abertos no navegador não conseguem apertar teclas. O código está em `windows/FabetaAtalhos.cs` e é compilado e testado pelo GitHub.
+- Se uma versão antiga do Fabeta Atalhos (`fabeta-atalhos.exe`) estiver aberta, ela ocupa a porta 47600 e a versão nova não consegue abrir. Feche a antiga e tire ela da inicialização do Windows.
 - Se você colocar uma versão mais nova do plugin em Meus plugins (Abrir pasta), ela tem prioridade sobre a incluída.
 
 Os plugins incluídos ficam em `host/bundled-plugins/`. O `css/sdpi.css` do Fabeta OBS Plugin vem do SDK do Stream Deck da Elgato (licença MIT).

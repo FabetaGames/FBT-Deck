@@ -402,10 +402,48 @@ class Deck extends EventEmitter {
       this.log(`[${p.name}] não pode rodar aqui: ${code ? code.reason : 'sem CodePath'}`);
       return null;
     }
-    pr = { plugin: p, kind: code.kind, code, regId: null, conn: null, proc: null, restarts: [], stopped: false };
+    pr = { plugin: p, kind: code.kind, code, regId: null, conn: null, proc: null, restarts: [], stopped: false, companion: null };
     this.prun.set(p.uuid, pr);
     this._launch(pr);
+    this._startCompanion(pr);
     return pr;
+  }
+
+  // Programa auxiliar que o plugin precisa (ex.: Fabeta Atalhos, para apertar teclas do Windows).
+  // Declarado no manifest como "FBTCompanion": { "windows": "pasta/programa.exe" } (também "mac"/"linux";
+  // um .js roda com o Node embutido). O FBT Deck abre junto com o plugin e fecha ao parar.
+  _startCompanion(pr) {
+    const c = pr.plugin.manifest.FBTCompanion;
+    if (!c || pr.companion) return;
+    const key = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux';
+    const rel = c[key];
+    if (!rel) return;
+    const file = path.join(pr.plugin.dir, rel);
+    if (!file.startsWith(pr.plugin.dir + path.sep) || !fs.existsSync(file)) {
+      this.log(`[${pr.plugin.name}] programa auxiliar não encontrado: ${rel}`);
+      return;
+    }
+    const args = [
+      '--allow-origin', `http://127.0.0.1:${this.pluginPort}`,
+      '--allow-origin', `http://localhost:${this.pluginPort}`,
+      '--parent', String(process.pid),
+    ];
+    const isJs = /\.(c|m)?js$/i.test(file);
+    let proc;
+    try {
+      proc = spawn(isJs ? process.execPath : file, isJs ? [file, ...args] : args, { cwd: path.dirname(file), stdio: 'ignore', windowsHide: true });
+    } catch (e) { this.log(`[${pr.plugin.name}] auxiliar não abriu: ${e.message}`); return; }
+    pr.companion = proc;
+    this.log(`[${pr.plugin.name}] auxiliar iniciado: ${path.basename(file)}`);
+    proc.on('error', (e) => this.log(`[${pr.plugin.name}] auxiliar: ${e.message}`));
+    proc.on('exit', (code) => {
+      if (pr.companion === proc) pr.companion = null;
+      if (code === 2) this.log(`[${pr.plugin.name}] auxiliar: porta ocupada (outro programa igual já está aberto)`);
+    });
+  }
+
+  _stopCompanion(pr) {
+    if (pr && pr.companion) { try { pr.companion.kill(); } catch {} pr.companion = null; }
   }
 
   _launch(pr) {
@@ -448,6 +486,7 @@ class Deck extends EventEmitter {
     const pr = this.prun.get(uuid);
     if (!pr) return Promise.resolve();
     pr.stopped = true;
+    this._stopCompanion(pr);
     this.prun.delete(uuid);
     if (pr.regId) this.regMap.delete(pr.regId);
     if (pr.conn) pr.conn.close();
@@ -476,6 +515,7 @@ class Deck extends EventEmitter {
     for (const pr of this.prun.values()) {
       pr.stopped = true;
       if (pr.proc) pr.proc.kill();
+      this._stopCompanion(pr);
     }
   }
 

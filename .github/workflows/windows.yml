@@ -45,6 +45,57 @@ jobs:
             /r:System.Windows.Forms.dll /r:System.Drawing.dll windows\FBTDeck.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Compilar o Fabeta Atalhos (dentro do Fabeta OBS Plugin)
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $out = "dist\host\bundled-plugins\com.obsreplay.streamdock.sdPlugin\atalhos\FabetaAtalhos.exe"
+          & $csc /nologo /target:winexe /optimize+ "/out:$out" windows\FabetaAtalhos.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item $out | Select-Object Name, Length
+
+      - name: Testar o Fabeta Atalhos (segurança e funcionamento)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "dist\host\bundled-plugins\com.obsreplay.streamdock.sdPlugin\atalhos\FabetaAtalhos.exe"
+          $port = 47611
+          $p = Start-Process $exe -ArgumentList '--allow-origin','http://127.0.0.1:28196','--port',"$port" -PassThru
+          Start-Sleep 2
+          $fails = 0
+          function Hit([string]$method, [string]$path, [string[]]$headers, [string]$body) {
+            $a = @('-s', '-o', 'resp.txt', '-D', 'hdr.txt', '-w', '%{http_code}', '-X', $method)
+            foreach ($h in $headers) { $a += @('-H', $h) }
+            if ($body) { Set-Content -NoNewline -Encoding ascii body.txt $body; $a += @('--data-binary', '@body.txt') }
+            $a += "http://127.0.0.1:$port$path"
+            $code = & curl.exe @a
+            return [pscustomobject]@{ code = [int]$code; body = (Get-Content resp.txt -Raw -ErrorAction SilentlyContinue); hdr = (Get-Content hdr.txt -Raw -ErrorAction SilentlyContinue) }
+          }
+          function Check([bool]$cond, [string]$msg) { if ($cond) { "OK    $msg" } else { "FALHA $msg"; $script:fails++ } }
+
+          $r = Hit 'GET' '/ping' @() ''
+          Check ($r.code -eq 200 -and $r.body -match '"ok":true') '/ping responde'
+          $r = Hit 'GET' '/ping' @('Origin: http://127.0.0.1:28196') ''
+          Check ($r.code -eq 200 -and $r.hdr -match 'Access-Control-Allow-Origin: http://127.0.0.1:28196') 'página de plugin do FBT Deck é aceita (CORS só para ela)'
+          $r = Hit 'POST' '/keys' @('Origin: https://site-malicioso.example', 'Content-Type: text/plain') '{"combo":"LWin+R"}'
+          Check ($r.code -eq 403) 'site da internet NÃO consegue apertar teclas (403)'
+          $r = Hit 'POST' '/keys' @('Origin: null', 'Content-Type: text/plain') '{"combo":"LWin+R"}'
+          Check ($r.code -eq 403) 'origem "null" (iframe isolado/arquivo) é recusada'
+          $r = Hit 'POST' '/keys' @('Host: rebinding.example:47611', 'Content-Type: text/plain') '{"combo":"F24"}'
+          Check ($r.code -eq 403) 'DNS rebinding (Host estranho) é recusado'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196', 'Content-Type: text/plain') '{"combo":"LCtrl+LShift+F24"}'
+          Check ($r.code -eq 200 -and $r.body -match '"ok":true') 'FBT Deck aperta o atalho LCtrl+LShift+F24'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196') '{"combo":"Num+"}'
+          Check ($r.code -eq 200) 'tecla "Num+" (com o próprio +) funciona'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196') '{"combo":"LCtrl+Banana"}'
+          Check ($r.code -eq 400 -and $r.body -match 'Tecla desconhecida') 'atalho inválido devolve erro claro'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196') '{}'
+          Check ($r.code -eq 400) 'pedido sem atalho é recusado'
+          $second = Start-Process $exe -ArgumentList '--port',"$port" -PassThru -Wait
+          Check ($second.ExitCode -eq 2) 'segunda cópia percebe a porta ocupada e fecha'
+          Stop-Process -Id $p.Id -Force
+          if ($fails) { throw "$fails falha(s) no Fabeta Atalhos" }
+
       - name: Gerar o instalador
         shell: pwsh
         run: |
@@ -82,6 +133,13 @@ jobs:
           $acts = @($state.plugins | ForEach-Object { $_.actions } | ForEach-Object { $_.uuid })
           if (-not ($acts -contains 'com.obsreplay.streamdock.toggle')) { throw 'Fabeta OBS Plugin não veio instalado' }
           'Fabeta OBS Plugin incluído: OK'
+          if (!(Test-Path "$app\host\bundled-plugins\com.obsreplay.streamdock.sdPlugin\atalhos\FabetaAtalhos.exe")) { throw 'Fabeta Atalhos não veio dentro do plugin' }
+          # Um botão do plugin faz o FBT Deck abrir o Fabeta Atalhos sozinho.
+          Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3900/api/key -ContentType 'application/json' -Body '{"id":"0,0","action":"com.obsreplay.streamdock.shortcut"}' | Out-Null
+          $pong = $null
+          for ($i = 0; $i -lt 40 -and -not $pong; $i++) { Start-Sleep -Milliseconds 500; try { $pong = Invoke-RestMethod http://127.0.0.1:47600/ping -TimeoutSec 2 } catch {} }
+          if (-not $pong -or -not $pong.ok) { Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"; throw 'o FBT Deck não abriu o Fabeta Atalhos' }
+          'Fabeta Atalhos aberto pelo FBT Deck: OK'
           Get-Content "$env:APPDATA\FBT Deck Mobile\fbtdeck.log"
 
           # Segunda abertura não pode criar outro host (instância única).
@@ -97,6 +155,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'regra do firewall ficou depois de desinstalar' }
           $left = @(Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$app\runtime\node.exe" })
           if ($left.Count -ne 0) { throw 'host ficou rodando depois de desinstalar' }
+          Start-Sleep 3
+          if (@(Get-Process FabetaAtalhos -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Fabeta Atalhos ficou rodando depois de desinstalar' }
           'Instalação, execução, instância única e desinstalação: OK'
           exit 0
 

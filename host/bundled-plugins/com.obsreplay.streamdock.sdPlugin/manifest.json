@@ -9,6 +9,9 @@
   "CategoryIcon": "images/category",
   "CodePath": "plugin/index.html",
   "PropertyInspectorPath": "pi2.html",
+  "FBTCompanion": {
+    "windows": "atalhos/FabetaAtalhos.exe"
+  },
   "OS": [
     {
       "Platform": "windows",

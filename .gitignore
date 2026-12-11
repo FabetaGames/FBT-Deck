@@ -12,3 +12,4 @@ android/local.properties
 *.jks
 *.keystore
 *.apk
+host/bundled-plugins/*/atalhos/*.exe

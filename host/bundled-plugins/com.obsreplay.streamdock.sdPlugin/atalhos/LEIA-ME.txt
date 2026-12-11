@@ -1,0 +1,8 @@
+Fabeta Atalhos (versão do FBT Deck)
+
+O FabetaAtalhos.exe desta pasta é compilado automaticamente a partir de
+windows/FabetaAtalhos.cs (no repositório do FBT Deck) quando o instalador é gerado.
+O FBT Deck abre e fecha este programa sozinho, junto com o Fabeta OBS Plugin.
+
+Ele aperta os atalhos da ação "Atalho do Windows (Teclado)" e só aceita pedidos do
+próprio FBT Deck (sites abertos no navegador são recusados).
