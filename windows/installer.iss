@@ -2,7 +2,7 @@
 ; Gerado pelo workflow .github/workflows/windows.yml a partir da pasta dist\.
 
 #ifndef AppVersion
-  #define AppVersion "0.7.1"
+  #define AppVersion "0.8.0"
 #endif
 
 [Setup]
