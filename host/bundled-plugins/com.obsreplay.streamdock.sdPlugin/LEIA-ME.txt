@@ -1,0 +1,17 @@
+Fabeta OBS Plugin — controle do OBS pelo seu controlador
+
+NO OBS: Ferramentas > Configurações do Servidor WebSocket > Ativar (porta 4455; senha opcional).
+Em qualquer botão, abra "Conexão com o OBS" e clique "Salvar e conectar" (vale para todos os botões).
+
+BOTÕES
+ Buffer de Repetição (Ligar/Desligar) · Salvar Replay
+ Gravação · Live (iniciar/encerrar no mesmo botão; vermelho = ativo)
+ Trocar de Cena (verde = cena atual; opção Programa/Preview)
+ Fontes (várias de uma vez): monte uma lista de fontes (de qualquer cena) e ligue/desligue todas com 1 clique
+ Mutar Áudios (vários) · Efeito de Transição · Modo Estúdio · Transição (Modo Estúdio: Preview -> Programa)
+ Acionar Atalho do OBS: lista em português agrupada como no OBS, com a tecla entre [colchetes]
+   (use "Mostrar as teclas dos atalhos" e escolha a coleção de cenas .json e o perfil basic.ini)
+ Criar fonte de Navegador / Vídeo-Imagem-Mídia / Entrada-Saída de áudio / Janela-Jogo-Monitor
+
+INSTALAR (Stream Dock): copie a pasta "com.obsreplay.streamdock.sdPlugin" para
+%APPDATA%\HotSpot\StreamDock\plugins\ e reinicie o Stream Dock.
