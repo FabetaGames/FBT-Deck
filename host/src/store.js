@@ -10,6 +10,7 @@ const { inspectManifestBuffer } = require('./plugins');
 const CATALOG_URL = process.env.FBTDECK_STORE_CATALOG || 'https://raw.githubusercontent.com/OpenActionAPI/plugins/main/catalogue.json';
 const ICON_BASE = process.env.FBTDECK_STORE_ICONS || 'https://raw.githubusercontent.com/OpenActionAPI/plugins/main/icons/';
 const GITHUB_API = process.env.FBTDECK_GITHUB_API || 'https://api.github.com';
+const GITHUB_WEB = process.env.FBTDECK_GITHUB_WEB || 'https://github.com';
 // Só baixa do GitHub (os testes trocam por um servidor local).
 const ALLOWED = (process.env.FBTDECK_STORE_HOSTS || 'github.com,api.github.com,raw.githubusercontent.com,objects.githubusercontent.com,release-assets.githubusercontent.com,codeload.github.com')
   .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
@@ -27,7 +28,7 @@ function hostOk(u) {
   } catch { return false; }
 }
 
-async function get(url, { json = false, max = MAX_SIZE, accept } = {}) {
+async function get(url, { json = false, max = MAX_SIZE, accept, withUrl = false } = {}) {
   if (!hostOk(url)) throw new StoreError(`Endereço não permitido: ${url}`);
   let r;
   try {
@@ -36,13 +37,46 @@ async function get(url, { json = false, max = MAX_SIZE, accept } = {}) {
     throw new StoreError('Sem conexão com a internet (ou o GitHub não respondeu). Tente de novo.');
   }
   if (!hostOk(r.url)) throw new StoreError(`O download foi redirecionado para um endereço não permitido: ${r.url}`);
-  if (r.status === 403 || r.status === 429) throw new StoreError('O GitHub limitou as consultas por agora (limite por hora). Tente de novo mais tarde.');
+  if (r.status === 403 || r.status === 429) { const e = new StoreError('O GitHub limitou as consultas por agora (limite por hora). Tente de novo mais tarde.'); e.limited = true; throw e; }
   if (!r.ok) throw new StoreError(`O GitHub respondeu ${r.status} para ${new URL(url).pathname}`);
   const len = Number(r.headers.get('content-length') || 0);
   if (len > max) throw new StoreError('Arquivo grande demais.');
   const buf = Buffer.from(await r.arrayBuffer());
   if (buf.length > max) throw new StoreError('Arquivo grande demais.');
-  return json ? JSON.parse(buf.toString('utf8')) : buf;
+  const body = json ? JSON.parse(buf.toString('utf8')) : buf;
+  return withUrl ? { body, url: r.url } : body;
+}
+
+// Última versão publicada (tag e arquivos) de um repositório do GitHub.
+// Primeiro pela página normal de Releases, que não tem o limite de 60 consultas por hora da API
+// (esse limite é por endereço de internet e acaba rápido quando a operadora divide o mesmo
+// endereço entre muitos clientes); a API fica como plano B.
+async function latestRelease(owner, repo) {
+  const web = `${GITHUB_WEB}/${owner}/${repo}`;
+  try {
+    const { url } = await get(`${web}/releases/latest`, { withUrl: true, max: 5 * 1024 * 1024 });
+    const m = /\/releases\/tag\/([^/?#]+)/.exec(url);
+    if (!m) return null; // sem versão publicada (o GitHub manda para a lista de Releases vazia)
+    const tag = m[1];
+    const html = (await get(`${web}/releases/expanded_assets/${tag}`, { max: 5 * 1024 * 1024 })).toString('utf8');
+    const re = /href="(\/[^/"]+\/[^/"]+\/releases\/download\/[^"]+)"/gi; // o repositório pode ter mudado de nome
+    const assets = [];
+    for (const x of html.matchAll(re)) {
+      const href = x[1].replace(/&amp;/g, '&');
+      const name = decodeURIComponent(href.split('/').pop());
+      if (!assets.some((a) => a.name === name)) assets.push({ name, browser_download_url: GITHUB_WEB + href });
+    }
+    return { tag_name: decodeURIComponent(tag), assets };
+  } catch (e) {
+    if (/respondeu 404/.test(e.message)) return null;
+    // Página fora do ar ou mudou de formato: tenta a API.
+    try {
+      return await get(`${GITHUB_API}/repos/${owner}/${repo}/releases/latest`, { json: true, max: 5 * 1024 * 1024, accept: 'application/vnd.github+json' });
+    } catch (e2) {
+      if (/respondeu 404/.test(e2.message)) return null;
+      throw e2.limited ? e : e2;
+    }
+  }
 }
 
 // O catálogo é uma lista em 4 partes, cada uma em ordem alfabética do repositório:
@@ -124,13 +158,8 @@ function createStore({ dataDir, log, installedIds, install }) {
     if (!url) {
       const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)\/?$/.exec(String(v.repository || ''));
       if (!m) throw new StoreError('Repositório do plugin inválido.');
-      let rel;
-      try {
-        rel = await get(`${GITHUB_API}/repos/${m[1]}/${m[2]}/releases/latest`, { json: true, max: 5 * 1024 * 1024, accept: 'application/vnd.github+json' });
-      } catch (e) {
-        if (/respondeu 404/.test(e.message)) throw new StoreError('O autor ainda não publicou uma versão para baixar (Releases vazio no GitHub).');
-        throw e;
-      }
+      const rel = await latestRelease(m[1], m[2]);
+      if (!rel) throw new StoreError('O autor ainda não publicou uma versão para baixar (Releases vazio no GitHub).');
       const a = pickAsset(Array.isArray(rel.assets) ? rel.assets : []);
       if (!a) throw new StoreError('A última versão no GitHub não tem um arquivo .streamDeckPlugin ou .zip.');
       url = a.browser_download_url;
