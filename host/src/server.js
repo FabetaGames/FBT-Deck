@@ -228,6 +228,20 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
           return sendJSON(res, 200, await sourceMgr.copy(String(b.path)));
         }
         if (sourceMgr && req.method === 'GET' && p === '/api/myplugins') return sendJSON(res, 200, sourceMgr.mine());
+        // Plugins baixados (pasta Downloads): lista, instalar, ignorar, ligar/desligar o aviso.
+        if (sourceMgr && req.method === 'GET' && p === '/api/downloads') return sendJSON(res, 200, sourceMgr.downloads());
+        if (sourceMgr && req.method === 'POST' && p === '/api/downloads/install') {
+          const b = await readBody(req);
+          return sendJSON(res, 200, await sourceMgr.installDownload(String(b.id)));
+        }
+        if (sourceMgr && req.method === 'POST' && p === '/api/downloads/dismiss') {
+          const b = await readBody(req);
+          return sendJSON(res, 200, sourceMgr.dismissDownload(String(b.id)));
+        }
+        if (sourceMgr && req.method === 'POST' && p === '/api/downloads/watch') {
+          const b = await readBody(req);
+          return sendJSON(res, 200, sourceMgr.setWatchDownloads(!!b.on));
+        }
         if (sourceMgr && req.method === 'POST' && p === '/api/myplugins/delete') {
           const b = await readBody(req);
           return sendJSON(res, 200, await sourceMgr.remove(String(b.folder)));

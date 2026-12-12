@@ -118,6 +118,9 @@ function fallbackName(full, id) {
     const n = readJSON(path.join(full, 'en.json')).Name;
     if (typeof n === 'string' && n.trim()) return n.trim();
   } catch {}
+  return prettyId(id);
+}
+function prettyId(id) {
   const parts = id.split('.').filter((x) => x && !GENERIC.has(x.toLowerCase()));
   const w = (parts.length ? parts[parts.length - 1] : id).replace(/[-_]+/g, ' ');
   return w.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -183,4 +186,4 @@ function runningVendors() {
   });
 }
 
-module.exports = { findPluginFolders, countPlugins, copyPlugins, copyOnePlugin, listPluginsIn, runningVendors, vendorOf, PLUGIN_RE };
+module.exports = { prettyId, findPluginFolders, countPlugins, copyPlugins, copyOnePlugin, listPluginsIn, runningVendors, vendorOf, PLUGIN_RE };

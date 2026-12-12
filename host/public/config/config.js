@@ -339,7 +339,8 @@ $('lockIcon').onchange = act(async () => {
 for (const t of document.querySelectorAll('.tabs button')) {
   t.onclick = () => {
     for (const o of document.querySelectorAll('.tabs button')) o.classList.toggle('on', o === t);
-    for (const id of ['tabActions', 'tabOthers', 'tabMine']) $(id).hidden = id !== t.dataset.tab;
+    for (const id of ['tabActions', 'tabOthers', 'tabMine', 'tabStores']) $(id).hidden = id !== t.dataset.tab;
+    if (t.dataset.tab === 'tabStores') loadDownloads().catch(() => {});
     if (t.dataset.tab === 'tabOthers') loadSources().catch(() => {});
     if (t.dataset.tab === 'tabMine') loadMine().catch(() => {});
   };
@@ -675,6 +676,64 @@ $('qrModal').onclick = (e) => { if (e.target === $('qrModal')) $('qrModal').hidd
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('qrModal').hidden = true; });
 
 // Atualização ao vivo (mesmo canal do celular).
+// ---------------- plugins baixados (pasta Downloads) ----------------
+let dlSig = '';
+async function loadDownloads() {
+  const d = await (await fetch('/api/downloads')).json();
+  $('watchDl').checked = d.enabled;
+  $('watchDlDir').textContent = d.dir ? `Pasta vigiada: ${d.dir}` : '';
+  const sig = JSON.stringify(d.items);
+  if (sig === dlSig) return;
+  dlSig = sig;
+  const bar = $('dlBar');
+  bar.textContent = '';
+  for (const it of d.items) {
+    const ok = it.status === 'ok';
+    const box = document.createElement('div');
+    box.className = 'dl' + (ok ? '' : ' bad');
+    const t = document.createElement('span');
+    t.className = 't';
+    t.innerHTML = ok ? '📦 Plugin baixado: <b></b>' : '🔒 Plugin baixado: <b></b>';
+    t.querySelector('b').textContent = it.name + (it.version ? ` v${it.version}` : '');
+    const sm = document.createElement('small');
+    sm.textContent = ok ? `${it.fileName} · ${it.actions} ação(ões)` : `${it.fileName} · ${it.problem}`;
+    t.appendChild(sm);
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    if (ok) {
+      const b = document.createElement('button');
+      b.className = 'primary';
+      b.textContent = 'Instalar';
+      b.onclick = async () => {
+        b.disabled = true; b.textContent = 'Instalando…';
+        try {
+          const r = await api('/api/downloads/install', { id: it.id });
+          box.className = 'dl';
+          box.textContent = `✓ ${r.name}${r.version ? ' v' + r.version : ''} ${r.updated ? 'atualizado' : 'instalado'}. Já aparece na aba Ações.`;
+          setTimeout(() => { dlSig = ''; loadDownloads().catch(() => {}); }, 6000);
+          await load(); if (!$('tabMine').hidden) await loadMine();
+        } catch (e) {
+          b.disabled = false; b.textContent = 'Instalar';
+          alert(`Não foi possível instalar "${it.fileName}".\n\n${e.message}`);
+        }
+      };
+      acts.appendChild(b);
+    }
+    const x = document.createElement('button');
+    x.textContent = ok ? 'Ignorar' : 'OK';
+    x.onclick = async () => { await api('/api/downloads/dismiss', { id: it.id }).catch(() => {}); dlSig = ''; loadDownloads().catch(() => {}); };
+    acts.appendChild(x);
+    box.append(t, acts);
+    bar.appendChild(box);
+  }
+}
+$('watchDl').onchange = act(async () => {
+  await api('/api/downloads/watch', { on: $('watchDl').checked });
+  dlSig = ''; await loadDownloads();
+});
+setInterval(() => { if (!document.hidden) loadDownloads().catch(() => {}); }, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDownloads().catch(() => {}); });
+
 function live() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onmessage = (e) => {
@@ -688,4 +747,4 @@ function live() {
   ws.onclose = () => setTimeout(live, 2000);
 }
 
-load().then(() => { live(); loadSources().catch(() => {}); loadAutostart().catch(() => {}); if (location.hash === '#qr') showQr(); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });
+load().then(() => { live(); loadSources().catch(() => {}); loadAutostart().catch(() => {}); loadDownloads().catch(() => {}); if (location.hash === '#qr') showQr(); }).catch((e) => { document.body.innerHTML = `<p style="padding:20px">Erro: ${e.message}</p>`; });

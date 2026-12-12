@@ -26,6 +26,7 @@ const defaults = {
   browserPath: '',            // opcional: caminho do Chrome/Edge para plugins HTML
   sources: {},                // outros Stream Decks: { pasta: { use: [plugins .sdPlugin escolhidos] } }
   mdnsName: 'fbtdeck',        // nome na rede local: http://fbtdeck.local:3900 ('' desliga)
+  watchDownloads: true,       // avisa quando um plugin é baixado na pasta Downloads
 };
 let saved = {};
 try { saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch {}
@@ -185,6 +186,27 @@ const sourceMgr = {
     }
     return { folder: userPlugins, plugins: [...own, ...borrowed].sort((a, b) => a.name.localeCompare(b.name)) };
   },
+  // Plugins que chegaram na pasta Downloads (aviso "Plugin baixado: instalar?").
+  downloads() {
+    return { enabled: !!cfg.watchDownloads, dir: dl ? dl.dir() : null, items: cfg.watchDownloads && dl ? dl.list() : [] };
+  },
+  async installDownload(id) {
+    const item = dl && dl.get(id);
+    if (!item) throw new Error('Esse arquivo não está mais na lista (foi apagado ou já instalado).');
+    if (item.status !== 'ok') throw new Error(item.problem || 'Esse plugin não funciona no FBT Deck.');
+    let buf;
+    try { buf = await fs.promises.readFile(item.file); } catch { dl.done(id); throw new Error('Não consegui abrir o arquivo baixado (foi movido ou apagado?).'); }
+    const r = await this.install(buf);
+    dl.done(id);
+    return r;
+  },
+  dismissDownload(id) { if (dl) dl.dismiss(id); return { ok: true }; },
+  setWatchDownloads(on) {
+    cfg.watchDownloads = on;
+    saveCfg();
+    if (on && dl) dl.baseline(); // o que foi baixado com o aviso desligado não gera aviso agora
+    return this.downloads();
+  },
   // Instala um plugin baixado (.streamDeckPlugin / .zip) na pasta do FBT Deck.
   async install(buf) {
     const r = await require('./src/install').installPlugin(buf, userPlugins, { stop: (uuid) => deck.stopPlugin(uuid) });
@@ -206,6 +228,7 @@ const sourceMgr = {
   },
 };
 
+let dl = null; // vigia da pasta Downloads (criado abaixo)
 const deck = new Deck({ dataDir, pluginDirs: effectiveDirs(), pluginPort: cfg.pluginPort, language: cfg.language, log });
 const pluginSrv = startPluginServer(deck, cfg, log);
 startPhoneServer(deck, cfg, log, sourceMgr);
@@ -214,6 +237,7 @@ if (cfg.mdnsName) require('./src/mdns').startMdns(cfg.mdnsName, cfg.port, log);
 deck.start();
 pluginSrv.ready.then((port) => deck.setPluginPort(port)); // plugins iniciam com a porta que de fato abriu
 sourceMgr.migrate();
+dl = require('./src/downloads').watchDownloads({ log, enabled: () => !!cfg.watchDownloads });
 sourceMgr.rescan(); // em segundo plano; plugins novos aparecem quando a busca termina
 
 let closing = false;

@@ -104,7 +104,7 @@ class TrayApp : ApplicationContext
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
         tray.DoubleClick += delegate { OpenConfig(); };
-        tray.BalloonTipClicked += delegate { OpenConfig(); };
+        tray.BalloonTipClicked += delegate { OpenConfig(); }; // o aviso de plugin baixado mostra os botões Instalar na própria página
 
         readyTimer = new System.Windows.Forms.Timer();
         readyTimer.Interval = 500;
@@ -225,6 +225,19 @@ class TrayApp : ApplicationContext
             try { File.AppendAllText(logFile, e.Data + Environment.NewLine, Encoding.UTF8); } catch { }
             lastLines.Enqueue(e.Data);
             while (lastLines.Count > 5) lastLines.Dequeue();
+        }
+        // "hh:mm:ss Plugin baixado: Nome (arquivo)": avisa no canto da tela; o clique abre a configuração,
+        // onde aparece o botão Instalar.
+        int i = e.Data.IndexOf("Plugin baixado: ");
+        if (i >= 0 && i <= 9)
+        {
+            string what = e.Data.Substring(i + 16);
+            bool bad = what.Contains(" - ");
+            ui.BeginInvoke((MethodInvoker)delegate
+            {
+                tray.ShowBalloonTip(10000, bad ? "Plugin baixado (não funciona no FBT Deck)" : "Plugin baixado",
+                    what + (bad ? "" : "\nClique aqui para instalar no FBT Deck."), bad ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            });
         }
     }
 
