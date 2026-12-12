@@ -7,10 +7,10 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
-const { readZip, findRoot } = require('./install');
+const { readZip, findRoot, inspectRoot } = require('./install');
 const { inspectManifestBuffer, statusText } = require('./plugins');
 
-const EXT_RE = /\.(streamDeckPlugin|streamDockPlugin|ulanziPlugin|zip)$/i;
+const EXT_RE = /\.(streamDeckPlugin|streamDockPlugin|ulanziPlugin|tpp|zip)$/i;
 const MAX_SIZE = 500 * 1024 * 1024;
 
 // Pasta Downloads de verdade (o Windows deixa mudar de lugar; fica no registro).
@@ -36,10 +36,10 @@ function examine(file) {
   const top = root.dirParts[root.dirParts.length - 1] || '';
   if (/\.ulanziPlugin$/i.test(top)) return { status: 'ulanzi', problem: 'Plugins no formato Ulanzi ainda não são suportados.' };
   let info;
-  try { info = inspectManifestBuffer(zip.data(root.entry)); } catch { return null; }
+  try { info = inspectRoot(zip, root); } catch { return null; }
   const m = info.manifest || {};
   const id = top.replace(/\.sdPlugin$/i, '');
-  if (!m.Name) {
+  if (!m.Name && !root.tp) {
     // Protegido: o nome costuma estar no en.json (traduções), que não é criptografado.
     const en = zip.entries.find((e) => e.parts.length === root.dirParts.length + 1 && e.parts[e.parts.length - 1].toLowerCase() === 'en.json');
     try { const n = en && JSON.parse(zip.data(en).toString('utf8').replace(/^\uFEFF/, '')).Name; if (typeof n === 'string' && n.trim()) m.Name = n.trim(); } catch {}
@@ -47,6 +47,7 @@ function examine(file) {
   }
   return {
     status: info.status,
+    format: root.tp ? 'tp' : undefined,
     name: (typeof m.Name === 'string' && m.Name.trim()) || id || path.basename(file),
     version: m.Version || '',
     actions: (m.Actions || []).length,

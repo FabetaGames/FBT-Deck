@@ -221,7 +221,7 @@ const sourceMgr = {
     return { ok: true, ...r };
   },
   async remove(folder) {
-    if (!/\.(sdPlugin|ulanziPlugin)$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');
+    if (!folder || folder !== path.basename(folder) || folder.startsWith('.')) throw new Error('plugin inválido');
     const dir = path.join(userPlugins, folder);
     const info = sources.listPluginsIn(userPlugins).find((pl) => pl.folder === folder);
     if (!info) throw new Error('plugin não encontrado');

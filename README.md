@@ -84,6 +84,12 @@ A aba **Loja** mostra os plugins gratuitos de código aberto do catálogo [OpenA
 
 Na mesma aba tem um atalho para o MiraBox Space. Para lojas de fora, o FBT Deck fica de olho na pasta **Downloads**: quando chega um plugin novo, aparece um aviso no canto da tela e na página de configuração, com o botão **Instalar**. Se o plugin for protegido, o aviso já diz isso antes. O aviso pode ser desligado na aba Loja.
 
+### Plugins do Touch Portal
+
+O FBT Deck também roda plugins do **Touch Portal** (pastas com `entry.tp`, distribuídas como arquivos `.tpp`). Instale o `.tpp` pelo **Instalar plugin…**, ou use os que já estão na pasta do Touch Portal pela aba **Outros plugins**. As ações aparecem na aba Ações como as outras; a configuração de cada botão (textos, listas, liga/desliga) é gerada a partir do `entry.tp`, e dá para mostrar no botão o valor de um estado do plugin (ex.: cena atual). As configurações gerais do plugin ficam na mesma tela.
+
+O FBT Deck faz o papel do Touch Portal na porta local 12136, então **o programa Touch Portal precisa estar fechado** para os plugins dele rodarem aqui. Plugins feitos em Java precisam do Java instalado, como no Touch Portal. Sliders (connectors) e eventos do Touch Portal não se aplicam aos botões do celular.
+
 ### Plugins protegidos
 
 Alguns plugins da loja da Elgato (por exemplo Twitch, Volume Controller e Stream Stickers) vêm com o `manifest.json` criptografado, e só o programa original consegue abrir. Isso pode acontecer com plugins de outras marcas também. O FBT Deck não tenta quebrar essa proteção: esses plugins aparecem com um **🔒 Protegido** em Outros plugins e em Meus plugins, sem os botões Usar e Copiar, e a instalação deles é recusada com uma mensagem explicando o motivo. Ferramentas que não têm botões (como a Icon Library da Elgato) aparecem como **Sem botões**.

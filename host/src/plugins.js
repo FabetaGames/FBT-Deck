@@ -42,7 +42,28 @@ function inspectManifestBuffer(buf) {
 function inspectManifest(dir) {
   let buf = null;
   try { buf = fs.readFileSync(path.join(dir, 'manifest.json')); } catch {}
+  if (!buf) {
+    // Plugin do Touch Portal: entry.tp no lugar do manifest.json.
+    let tp = null;
+    try { tp = fs.readFileSync(path.join(dir, 'entry.tp')); } catch {}
+    if (tp) return inspectEntryBuffer(tp, dir);
+  }
   return inspectManifestBuffer(buf);
+}
+function inspectEntryBuffer(buf, dir) {
+  let t = buf.toString('utf8');
+  if (t.charCodeAt(0) === 0xfeff) t = t.slice(1);
+  let e;
+  try { e = JSON.parse(t); } catch (err) { return { status: 'invalid', error: `entry.tp: ${err.message}`, format: 'tp' }; }
+  if (!e || typeof e !== 'object' || !e.id) return { status: 'invalid', error: 'entry.tp sem "id"', format: 'tp' };
+  const m = require('./touchportal').tpManifest(e, dir);
+  return { status: m.Actions.length ? 'ok' : 'noactions', manifest: m, format: 'tp' };
+}
+// Pasta de plugin: "algo.sdPlugin" (Elgato/Mirabox) ou qualquer pasta com entry.tp (Touch Portal).
+function isPluginFolder(base, name) {
+  if (/\.sdPlugin$/i.test(name)) return true;
+  if (/\.ulanziPlugin$/i.test(name) || name.startsWith('.')) return false;
+  try { return fs.statSync(path.join(base, name, 'entry.tp')).isFile(); } catch { return false; }
 }
 // Texto explicando por que um plugin não funciona no FBT Deck (null se funciona).
 function statusText(info, vendor) {
@@ -72,7 +93,7 @@ function scanPlugins(dirs, log) {
     let entries;
     try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
     for (const e of entries) {
-      if (!e.isDirectory() || !/\.sdPlugin$/i.test(e.name)) continue;
+      if (!e.isDirectory() || !isPluginFolder(base, e.name)) continue;
       if (only && !only.has(e.name.toLowerCase())) continue;
       const dir = path.join(base, e.name);
       const info = inspectManifest(dir);
@@ -84,7 +105,7 @@ function scanPlugins(dirs, log) {
       const manifest = info.manifest;
       const uuid = manifest.UUID || e.name.replace(/\.sdPlugin$/i, '');
       if (plugins.some((p) => p.uuid === uuid)) continue; // a primeira pasta tem prioridade
-      const plugin = { idx: plugins.length, uuid, dir, manifest, name: (typeof manifest.Name === 'string' && manifest.Name.trim()) || uuid, actions: [], builtin: uuid === 'fbtdeck.builtin' };
+      const plugin = { idx: plugins.length, uuid, dir, manifest, tp: !!manifest.__tp, name: (typeof manifest.Name === 'string' && manifest.Name.trim()) || uuid, actions: [], builtin: uuid === 'fbtdeck.builtin' };
       for (const a of manifest.Actions || []) {
         if (!a.UUID) continue;
         const states = Array.isArray(a.States) && a.States.length ? a.States : [{}];
@@ -101,6 +122,7 @@ function scanPlugins(dirs, log) {
 // Qual arquivo executar e de que jeito (node, html ou executável nativo).
 function resolveCode(p) {
   const m = p.manifest;
+  if (m.__tp) return { kind: 'tp' }; // roda pela ponte do Touch Portal (touchportal.js)
   const plat = process.platform;
   const rel =
     (plat === 'win32' && m.CodePathWin) ||
@@ -137,4 +159,4 @@ function safeJoin(root, rel) {
   return full.startsWith(r) ? full : null;
 }
 
-module.exports = { inspectManifest, inspectManifestBuffer, statusText, scanPlugins, resolveCode, resolveImage, safeJoin, readJSON, expandPath };
+module.exports = { isPluginFolder, inspectEntryBuffer, inspectManifest, inspectManifestBuffer, statusText, scanPlugins, resolveCode, resolveImage, safeJoin, readJSON, expandPath };
