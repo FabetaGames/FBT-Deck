@@ -60,7 +60,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $exe = "dist\host\bundled-plugins\com.obsreplay.streamdock.sdPlugin\atalhos\FabetaAtalhos.exe"
           $port = 47611
-          $p = Start-Process $exe -ArgumentList '--allow-origin','http://127.0.0.1:28196','--port',"$port" -PassThru
+          $p = Start-Process $exe -ArgumentList '--allow-origin','http://127.0.0.1:39196','--port',"$port" -PassThru
           Start-Sleep 2
           $fails = 0
           function Hit([string]$method, [string]$path, [string[]]$headers, [string]$body) {
@@ -75,21 +75,21 @@ jobs:
 
           $r = Hit 'GET' '/ping' @() ''
           Check ($r.code -eq 200 -and $r.body -match '"ok":true') '/ping responde'
-          $r = Hit 'GET' '/ping' @('Origin: http://127.0.0.1:28196') ''
-          Check ($r.code -eq 200 -and $r.hdr -match 'Access-Control-Allow-Origin: http://127.0.0.1:28196') 'página de plugin do FBT Deck é aceita (CORS só para ela)'
+          $r = Hit 'GET' '/ping' @('Origin: http://127.0.0.1:39196') ''
+          Check ($r.code -eq 200 -and $r.hdr -match 'Access-Control-Allow-Origin: http://127.0.0.1:39196') 'página de plugin do FBT Deck é aceita (CORS só para ela)'
           $r = Hit 'POST' '/keys' @('Origin: https://site-malicioso.example', 'Content-Type: text/plain') '{"combo":"LWin+R"}'
           Check ($r.code -eq 403) 'site da internet NÃO consegue apertar teclas (403)'
           $r = Hit 'POST' '/keys' @('Origin: null', 'Content-Type: text/plain') '{"combo":"LWin+R"}'
           Check ($r.code -eq 403) 'origem "null" (iframe isolado/arquivo) é recusada'
           $r = Hit 'POST' '/keys' @('Host: rebinding.example:47611', 'Content-Type: text/plain') '{"combo":"F24"}'
           Check ($r.code -eq 403) 'DNS rebinding (Host estranho) é recusado'
-          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196', 'Content-Type: text/plain') '{"combo":"LCtrl+LShift+F24"}'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:39196', 'Content-Type: text/plain') '{"combo":"LCtrl+LShift+F24"}'
           Check ($r.code -eq 200 -and $r.body -match '"ok":true') 'FBT Deck aperta o atalho LCtrl+LShift+F24'
-          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196') '{"combo":"Num+"}'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:39196') '{"combo":"Num+"}'
           Check ($r.code -eq 200) 'tecla "Num+" (com o próprio +) funciona'
-          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196') '{"combo":"LCtrl+Banana"}'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:39196') '{"combo":"LCtrl+Banana"}'
           Check ($r.code -eq 400 -and $r.body -match 'Tecla desconhecida') 'atalho inválido devolve erro claro'
-          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:28196') '{}'
+          $r = Hit 'POST' '/keys' @('Origin: http://127.0.0.1:39196') '{}'
           Check ($r.code -eq 400) 'pedido sem atalho é recusado'
           $second = Start-Process $exe -ArgumentList '--port',"$port" -PassThru -Wait
           Check ($second.ExitCode -eq 2) 'segunda cópia percebe a porta ocupada e fecha'
@@ -103,7 +103,7 @@ jobs:
           if (!(Test-Path $iscc)) {
             choco install innosetup -y --no-progress | Out-Null
           }
-          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.9.1' }
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.9.2' }
           & $iscc /Q "/DAppVersion=$ver" windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-Item out\FBT-Deck-Mobile-Setup.exe | Select-Object Name, Length

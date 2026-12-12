@@ -32,8 +32,17 @@ fs.writeFileSync(path.join(two, 'manifest.json'), JSON.stringify({
 fs.mkdirSync(path.join(scanRoot, 'Ulanzi', 'UlanziStudio', 'Plugins', 'com.x.ulanziPlugin'), { recursive: true });
 fs.mkdirSync(path.join(scanRoot, 'node_modules', 'ignorar.sdPlugin'), { recursive: true }); // deve ser pulada
 
-const host = spawn(process.execPath, [path.join(__dirname, '..', 'host.js')], {
-  env: { ...process.env, FBTDECK_DATA: dataDir, FBTDECK_SCAN_ROOTS: scanRoot }, stdio: 'inherit',
+// Porta dos plugins: config antiga com a 28196 (a mesma do programa da Elgato) deve passar para a
+// 39196; e com a 39196 ocupada por outro programa, o FBT Deck tem que usar outra livre sozinho.
+fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ pluginPort: 28196 }));
+const blocker = require('net').createServer().listen(39196, '127.0.0.1');
+const PPORT = 39197;
+
+let host;
+blocker.on('listening', () => {
+  host = spawn(process.execPath, [path.join(__dirname, '..', 'host.js')], {
+    env: { ...process.env, FBTDECK_DATA: dataDir, FBTDECK_SCAN_ROOTS: scanRoot }, stdio: 'inherit',
+  });
 });
 let cfg;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,6 +53,7 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
 (async () => {
   await sleep(1500);
   cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
+  ok(cfg.pluginPort === 39196, 'porta antiga dos plugins (28196, a mesma da Elgato) passa para a 39196');
   ok((await post('/api/pair', { pin: '999999' === cfg.pin ? '111111' : '999999' })).status === 403, 'PIN errado recusado');
   const pr = await post('/api/pair', { pin: cfg.pin });
   const { token } = await pr.json();
@@ -124,13 +134,13 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   // ---------- Property Inspector ----------
   const st = await (await fetch(BASE + '/api/state')).json();
   const piUrl = st.profileKeys['0,0'].pi;
-  ok(/^http:\/\/127\.0\.0\.1:28196\/pi\/[0-9A-F]{32}$/.test(piUrl || ''), 'contador tem Property Inspector');
+  ok(new RegExp(`^http://127\\.0\\.0\\.1:${PPORT}/pi/[0-9A-F]{32}$`).test(piUrl || ''), `contador tem Property Inspector (na porta livre ${PPORT})`);
   ok(st.profileKeys['1,0'].pi === null, 'toggle não tem Property Inspector');
   const piHtml = await (await fetch(piUrl)).text();
   ok(piHtml.includes("'registerPropertyInspector'") && piHtml.includes('<base href="/pfile/'), 'HTML do PI recebe o boot injetado');
   const ctx = piUrl.split('/').pop();
   const piMsgs = [];
-  const pi = new WebSocket('ws://127.0.0.1:28196');
+  const pi = new WebSocket(`ws://127.0.0.1:${PPORT}`);
   pi.onmessage = (e) => piMsgs.push(JSON.parse(e.data));
   await new Promise((r) => (pi.onopen = r));
   pi.send(JSON.stringify({ event: 'registerPropertyInspector', uuid: ctx }));
@@ -155,7 +165,7 @@ const ok = (cond, msg) => { console.log((cond ? 'OK   ' : 'FALHA') + ' ' + msg);
   ok(keys['3,0'].title === 'Página 1', 'título padrão "Página 1"');
   const st2 = await (await fetch(BASE + '/api/state')).json();
   const ctx2 = st2.profileKeys['3,0'].pi.split('/').pop();
-  const pi2 = new WebSocket('ws://127.0.0.1:28196');
+  const pi2 = new WebSocket(`ws://127.0.0.1:${PPORT}`);
   await new Promise((r) => (pi2.onopen = r));
   pi2.send(JSON.stringify({ event: 'registerPropertyInspector', uuid: ctx2 }));
   pi2.send(JSON.stringify({ event: 'setSettings', context: ctx2, payload: { page: 2 } }));

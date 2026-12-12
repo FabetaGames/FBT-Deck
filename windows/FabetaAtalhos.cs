@@ -9,7 +9,7 @@
 // rebinding) e, quando o pedido vem de um navegador (cabeçalho Origin), só das origens liberadas com
 // --allow-origin (as páginas de plugin do FBT Deck). Sites abertos no navegador são recusados.
 //
-// Uso: FabetaAtalhos.exe --allow-origin http://127.0.0.1:28196 [--allow-origin ...] [--port 47600] [--parent PID]
+// Uso: FabetaAtalhos.exe --allow-origin http://127.0.0.1:39196 [--allow-origin ...] [--port 47600] [--parent PID]
 // Compilado com o csc do .NET Framework (C# 5), sem dependências.
 using System;
 using System.Collections.Generic;
