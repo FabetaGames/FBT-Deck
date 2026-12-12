@@ -78,6 +78,10 @@ A aba mostra todos os plugins que aparecem na aba Ações, com a versão e em qu
 
 **Instalar plugin…** instala um plugin que você baixou: escolha o arquivo `.streamDeckPlugin` ou `.zip` (ou arraste o arquivo para a aba). O FBT Deck descompacta na pasta dele e o plugin já aparece na aba Ações. Instalar de novo um plugin que já existe atualiza a versão. Os botões **Abrir pasta** e **Recarregar** continuam servindo para instalar à mão.
 
+### Lojas e plugins baixados
+
+A aba **Lojas** tem atalhos para o Elgato Marketplace, o MiraBox Space, o Ulanzi Studio e os plugins de código aberto no GitHub. O FBT Deck não baixa nada das lojas sozinho: você baixa pelo navegador, e ele fica de olho na pasta **Downloads**. Quando chega um plugin novo, aparece um aviso no canto da tela e na página de configuração, com o botão **Instalar**. Se o plugin for protegido, o aviso já diz isso antes. O aviso pode ser desligado na aba Lojas.
+
 ### Plugins protegidos
 
 Alguns plugins da loja da Elgato (por exemplo Twitch, Volume Controller e Stream Stickers) vêm com o `manifest.json` criptografado, e só o programa original consegue abrir. Isso pode acontecer com plugins de outras marcas também. O FBT Deck não tenta quebrar essa proteção: esses plugins aparecem com um **🔒 Protegido** em Outros plugins e em Meus plugins, sem os botões Usar e Copiar, e a instalação deles é recusada com uma mensagem explicando o motivo. Ferramentas que não têm botões (como a Icon Library da Elgato) aparecem como **Sem botões**.

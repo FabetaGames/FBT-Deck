@@ -146,4 +146,4 @@ async function installPlugin(buf, dest, { stop } = {}) {
   }
 }
 
-module.exports = { installPlugin, readZip, InstallError };
+module.exports = { installPlugin, readZip, findRoot, InstallError };
