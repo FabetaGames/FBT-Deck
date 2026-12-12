@@ -186,6 +186,12 @@ const sourceMgr = {
     }
     return { folder: userPlugins, plugins: [...own, ...borrowed].sort((a, b) => a.name.localeCompare(b.name)) };
   },
+  // Loja (catálogo aberto do OpenAction/OpenDeck).
+  storeList(force) { return store.list(force); },
+  async storeInstall(id) {
+    const r = await store.install(id);
+    return r;
+  },
   // Plugins que chegaram na pasta Downloads (aviso "Plugin baixado: instalar?").
   downloads() {
     return { enabled: !!cfg.watchDownloads, dir: dl ? dl.dir() : null, items: cfg.watchDownloads && dl ? dl.list() : [] };
@@ -229,6 +235,11 @@ const sourceMgr = {
 };
 
 let dl = null; // vigia da pasta Downloads (criado abaixo)
+const store = require('./src/store').createStore({
+  dataDir, log,
+  installedIds: () => new Set(deck.plugins.map((p) => String(p.uuid).toLowerCase())),
+  install: (buf) => sourceMgr.install(buf),
+});
 const deck = new Deck({ dataDir, pluginDirs: effectiveDirs(), pluginPort: cfg.pluginPort, language: cfg.language, log });
 const pluginSrv = startPluginServer(deck, cfg, log);
 startPhoneServer(deck, cfg, log, sourceMgr);

@@ -77,6 +77,19 @@
   .lock { font-size:12px; color:#f0b35a; white-space:nowrap; }
   .pill.lockp { border-color:#7a5a2f; color:#f0b35a; }
   #tabMine.drop { outline:2px dashed var(--accent); outline-offset:-4px; border-radius:8px; }
+  .storebar { display:flex; gap:6px; margin:8px 0; }
+  .storebar input { flex:1; min-width:0; }
+  .storelist { max-height:52vh; overflow:auto; display:flex; flex-direction:column; gap:6px; padding-right:2px; }
+  .sitem { display:flex; gap:10px; align-items:flex-start; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#17181c; }
+  .sitem img { width:36px; height:36px; border-radius:8px; object-fit:cover; background:#222; flex:none; }
+  .sitem .si { flex:1; min-width:0; }
+  .sitem .si b { display:block; font-size:13px; }
+  .sitem .si small { display:block; color:var(--muted); font-size:12px; line-height:1.35; margin-top:2px; overflow-wrap:anywhere; }
+  .sitem .si a { color:var(--muted); font-size:11px; }
+  .sitem button { font-size:12px; padding:4px 10px; flex:none; }
+  .sitem .done { padding-top:4px; }
+  #tabStores .sub a { color:#8fb4ff; }
+  .storeh { margin:14px 0 6px; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
   .store { display:block; padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; color:var(--text); text-decoration:none; background:#17181c; }
   .store:hover { border-color:var(--accent); background:#1b1d23; }
   .store > b::after { content:' ↗'; color:var(--muted); font-weight:400; }
@@ -223,7 +236,7 @@
       <button type="button" role="tab" data-tab="tabActions" class="on">Ações</button>
       <button type="button" role="tab" data-tab="tabOthers">Outros plugins</button>
       <button type="button" role="tab" data-tab="tabMine">Meus plugins</button>
-      <button type="button" role="tab" data-tab="tabStores">Lojas</button>
+      <button type="button" role="tab" data-tab="tabStores">Loja</button>
     </div>
     <div id="dlBar"></div>
 
@@ -250,22 +263,21 @@
       <div id="mineList" class="scroll"></div>
     </div>
     <div id="tabStores" class="tab" hidden>
-      <div class="sub">Abra a loja, baixe o plugin e o FBT Deck avisa aqui em cima para instalar com um clique. Plugins <b>protegidos</b> (muitos da loja da Elgato) só funcionam no programa original: o aviso já diz isso antes de instalar.</div>
-      <a class="store" href="https://marketplace.elgato.com/stream-deck/plugins" target="_blank" rel="noopener">
-        <b>Elgato Marketplace</b>
-        <small>A loja oficial do Stream Deck. Se o programa da Elgato estiver instalado, os plugins vão para a pasta dele e aparecem em <b>Outros plugins</b>, onde é só clicar em Usar. Muitos são protegidos.</small>
-      </a>
+      <div class="sub">Plugins gratuitos de <b>código aberto</b> do catálogo <a href="https://github.com/OpenActionAPI/plugins" target="_blank" rel="noopener">OpenAction</a> (a loja do OpenDeck). O <b>Instalar</b> baixa a última versão direto do GitHub do autor. São feitos pela comunidade: instale só o que você confia.</div>
+      <div class="storebar">
+        <input type="search" id="storeSearch" placeholder="Buscar plugin (ex.: obs, spotify, discord)">
+        <select id="storeKind" title="Tipo de plugin">
+          <option value="streamdeck">Stream Deck</option>
+          <option value="openaction">OpenDeck</option>
+          <option value="all">Todos</option>
+        </select>
+      </div>
+      <div id="storeList" class="storelist"><p class="muted">Carregando a loja…</p></div>
+      <div class="sub" id="storeInfo"></div>
+      <h4 class="storeh">Outras lojas</h4>
       <a class="store" href="https://space.mirabox.net" target="_blank" rel="noopener">
         <b>MiraBox Space</b>
-        <small>Plugins do Stream Dock (Mirabox). A maioria segue o mesmo formato da Elgato. Os instalados pelo programa da Mirabox também aparecem em Outros plugins.</small>
-      </a>
-      <a class="store" href="https://www.ulanzi.com/pages/ulanzi-app" target="_blank" rel="noopener">
-        <b>Ulanzi Studio</b>
-        <small>A loja da Ulanzi fica dentro do programa Ulanzi Studio (não tem versão na web). Plugins no formato próprio da Ulanzi ainda não rodam no FBT Deck.</small>
-      </a>
-      <a class="store" href="https://github.com/topics/streamdeck-plugin" target="_blank" rel="noopener">
-        <b>GitHub (código aberto)</b>
-        <small>Plugins gratuitos feitos pela comunidade, em geral sem proteção. Na página do plugin, baixe o arquivo <code>.streamDeckPlugin</code> em <b>Releases</b>.</small>
+        <small>Plugins do Stream Dock (Mirabox). Baixe pelo navegador e o FBT Deck avisa aqui em cima para instalar. Os instalados pelo programa da Mirabox aparecem em <b>Outros plugins</b>.</small>
       </a>
       <label class="check" style="margin-top:10px"><input type="checkbox" id="watchDl"> Avisar quando eu baixar um plugin</label>
       <div class="sub" id="watchDlDir"></div>

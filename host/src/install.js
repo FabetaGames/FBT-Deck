@@ -34,9 +34,19 @@ function readZip(buf) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   }
   if (eocd < 0) throw new InstallError('Arquivo .zip incompleto ou corrompido.', 'corrupt');
-  const count = buf.readUInt16LE(eocd + 10);
-  const cdOff = buf.readUInt32LE(eocd + 16);
-  if (count === 0xffff || cdOff === 0xffffffff) throw new InstallError('Formato ZIP64 não suportado.', 'zip64');
+  let count = buf.readUInt16LE(eocd + 10);
+  let cdOff = buf.readUInt32LE(eocd + 16);
+  // ZIP64 (usado pela ferramenta oficial "streamdeck pack"): os números de verdade ficam
+  // no registro ZIP64 logo antes do fim do diretório.
+  const loc = eocd - 20;
+  if (loc >= 0 && buf.readUInt32LE(loc) === 0x07064b50) {
+    const z64 = Number(buf.readBigUInt64LE(loc + 8));
+    if (z64 + 56 <= buf.length && buf.readUInt32LE(z64) === 0x06064b50) {
+      count = Number(buf.readBigUInt64LE(z64 + 32));
+      cdOff = Number(buf.readBigUInt64LE(z64 + 48));
+    }
+  }
+  if (count === 0xffff || cdOff === 0xffffffff) throw new InstallError('Arquivo .zip corrompido.', 'corrupt');
   if (count > MAX_FILES) throw new InstallError('O arquivo tem arquivos demais.', 'big');
 
   const entries = [];
@@ -45,14 +55,32 @@ function readZip(buf) {
     if (off + 46 > buf.length || buf.readUInt32LE(off) !== 0x02014b50) throw new InstallError('Arquivo .zip corrompido.', 'corrupt');
     const flags = buf.readUInt16LE(off + 8);
     const method = buf.readUInt16LE(off + 10);
-    const csize = buf.readUInt32LE(off + 20);
-    const usize = buf.readUInt32LE(off + 24);
+    let csize = buf.readUInt32LE(off + 20);
+    let usize = buf.readUInt32LE(off + 24);
     const nlen = buf.readUInt16LE(off + 28);
     const xlen = buf.readUInt16LE(off + 30);
     const clen = buf.readUInt16LE(off + 32);
     const attr = buf.readUInt32LE(off + 38);
-    const local = buf.readUInt32LE(off + 42);
+    let local = buf.readUInt32LE(off + 42);
     const rawName = buf.subarray(off + 46, off + 46 + nlen).toString(flags & 0x800 ? 'utf8' : 'latin1');
+    if (usize === 0xffffffff || csize === 0xffffffff || local === 0xffffffff) {
+      // Campo extra ZIP64 (id 1): traz, nesta ordem, só os tamanhos que não couberam em 32 bits.
+      let x = off + 46 + nlen;
+      const xend = x + xlen;
+      while (x + 4 <= xend) {
+        const id = buf.readUInt16LE(x), sz = buf.readUInt16LE(x + 2);
+        if (id === 1) {
+          let q = x + 4;
+          const next = () => { const v = q + 8 <= x + 4 + sz ? Number(buf.readBigUInt64LE(q)) : null; q += 8; return v; };
+          if (usize === 0xffffffff) usize = next();
+          if (csize === 0xffffffff) csize = next();
+          if (local === 0xffffffff) local = next();
+          break;
+        }
+        x += 4 + sz;
+      }
+      if (usize == null || csize == null || local == null) throw new InstallError('Arquivo .zip corrompido.', 'corrupt');
+    }
     off += 46 + nlen + xlen + clen;
     if (flags & 1) throw new InstallError('O arquivo .zip tem senha.', 'encrypted');
     const isDir = rawName.endsWith('/') || rawName.endsWith('\\');

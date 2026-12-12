@@ -78,9 +78,11 @@ A aba mostra todos os plugins que aparecem na aba Ações, com a versão e em qu
 
 **Instalar plugin…** instala um plugin que você baixou: escolha o arquivo `.streamDeckPlugin` ou `.zip` (ou arraste o arquivo para a aba). O FBT Deck descompacta na pasta dele e o plugin já aparece na aba Ações. Instalar de novo um plugin que já existe atualiza a versão. Os botões **Abrir pasta** e **Recarregar** continuam servindo para instalar à mão.
 
-### Lojas e plugins baixados
+### Loja e plugins baixados
 
-A aba **Lojas** tem atalhos para o Elgato Marketplace, o MiraBox Space, o Ulanzi Studio e os plugins de código aberto no GitHub. O FBT Deck não baixa nada das lojas sozinho: você baixa pelo navegador, e ele fica de olho na pasta **Downloads**. Quando chega um plugin novo, aparece um aviso no canto da tela e na página de configuração, com o botão **Instalar**. Se o plugin for protegido, o aviso já diz isso antes. O aviso pode ser desligado na aba Lojas.
+A aba **Loja** mostra os plugins gratuitos de código aberto do catálogo [OpenAction](https://github.com/OpenActionAPI/plugins), a mesma loja do OpenDeck. Dá para buscar pelo nome, e o botão **Instalar** baixa a última versão direto das Releases do GitHub do autor. Os plugins de suporte a aparelhos do catálogo não aparecem, porque não servem para o celular. Os plugins feitos só para o OpenDeck aparecem no filtro "OpenDeck" e podem não funcionar.
+
+Na mesma aba tem um atalho para o MiraBox Space. Para lojas de fora, o FBT Deck fica de olho na pasta **Downloads**: quando chega um plugin novo, aparece um aviso no canto da tela e na página de configuração, com o botão **Instalar**. Se o plugin for protegido, o aviso já diz isso antes. O aviso pode ser desligado na aba Loja.
 
 ### Plugins protegidos
 

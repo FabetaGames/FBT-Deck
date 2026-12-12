@@ -1,6 +1,6 @@
 {
   "name": "fbt-deck-mobile",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "FBT Deck Mobile: use o celular como Stream Deck com plugins do SDK Elgato (e compatíveis).",
   "main": "host.js",
   "bin": {
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node host.js",
-    "test": "node test/e2e.js && node test/migrate.js && node test/obs-plugin.js && node test/companion.js && node test/install.js && node test/downloads.js"
+    "test": "node test/e2e.js && node test/migrate.js && node test/obs-plugin.js && node test/companion.js && node test/install.js && node test/downloads.js && node test/store.js"
   },
   "engines": {
     "node": ">=20"

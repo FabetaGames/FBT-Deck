@@ -228,6 +228,12 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
           return sendJSON(res, 200, await sourceMgr.copy(String(b.path)));
         }
         if (sourceMgr && req.method === 'GET' && p === '/api/myplugins') return sendJSON(res, 200, sourceMgr.mine());
+        // Loja de plugins (catálogo aberto do OpenAction/OpenDeck).
+        if (sourceMgr && req.method === 'GET' && p === '/api/store') return sendJSON(res, 200, await sourceMgr.storeList(url.searchParams.get('refresh') === '1'));
+        if (sourceMgr && req.method === 'POST' && p === '/api/store/install') {
+          const b = await readBody(req);
+          return sendJSON(res, 200, await sourceMgr.storeInstall(String(b.id)));
+        }
         // Plugins baixados (pasta Downloads): lista, instalar, ignorar, ligar/desligar o aviso.
         if (sourceMgr && req.method === 'GET' && p === '/api/downloads') return sendJSON(res, 200, sourceMgr.downloads());
         if (sourceMgr && req.method === 'POST' && p === '/api/downloads/install') {

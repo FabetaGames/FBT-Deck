@@ -90,6 +90,9 @@ host.stdout.on('data', (d) => { out += d; process.stdout.write(d); });
   ok(r.status === 200 && r.j.updated && r.j.version === '2.0', 'instalar de novo atualiza o plugin');
   ok(!fs.existsSync(path.join(userDir, 'com.teste.um.sdPlugin', 'imgs')), 'atualização troca a pasta inteira (sem arquivos velhos)');
 
+  r = await install(makeZip({ 'com.teste.z64.sdPlugin/manifest.json': manifest('com.teste.z64', 'Z64'), 'com.teste.z64.sdPlugin/bin/x.js': 'x'.repeat(5000) }, { zip64: true }));
+  ok(r.status === 200 && fs.statSync(path.join(userDir, 'com.teste.z64.sdPlugin', 'bin', 'x.js')).size === 5000, 'zip no formato ZIP64 (o do "streamdeck pack" oficial) é instalado');
+
   r = await install(makeZip({ 'manifest.json': manifest('com.teste.raiz', 'Raiz'), 'app.html': '' }));
   ok(r.status === 200 && fs.existsSync(path.join(userDir, 'com.teste.raiz.sdPlugin', 'app.html')), '.zip com o manifest na raiz vira pasta UUID.sdPlugin');
 
