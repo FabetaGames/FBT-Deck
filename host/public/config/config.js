@@ -340,7 +340,7 @@ for (const t of document.querySelectorAll('.tabs button')) {
   t.onclick = () => {
     for (const o of document.querySelectorAll('.tabs button')) o.classList.toggle('on', o === t);
     for (const id of ['tabActions', 'tabOthers', 'tabMine', 'tabStores']) $(id).hidden = id !== t.dataset.tab;
-    if (t.dataset.tab === 'tabStores') loadDownloads().catch(() => {});
+    if (t.dataset.tab === 'tabStores') { loadDownloads().catch(() => {}); loadStore().catch(() => {}); }
     if (t.dataset.tab === 'tabOthers') loadSources().catch(() => {});
     if (t.dataset.tab === 'tabMine') loadMine().catch(() => {});
   };
@@ -676,6 +676,70 @@ $('qrModal').onclick = (e) => { if (e.target === $('qrModal')) $('qrModal').hidd
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('qrModal').hidden = true; });
 
 // Atualização ao vivo (mesmo canal do celular).
+// ---------------- loja (catálogo OpenAction) ----------------
+let storeData = null;
+async function loadStore(force) {
+  const box = $('storeList');
+  if (!storeData || force) {
+    if (!storeData) box.innerHTML = '<p class="muted">Carregando a loja…</p>';
+    try { storeData = await api('/api/store' + (force ? '?refresh=1' : '')); }
+    catch (e) { box.innerHTML = ''; const p = document.createElement('p'); p.className = 'muted'; p.textContent = `Não consegui abrir a loja: ${e.message}`; box.appendChild(p); return; }
+  }
+  renderStore();
+}
+function renderStore() {
+  const box = $('storeList');
+  if (!storeData) return;
+  const q = $('storeSearch').value.trim().toLowerCase();
+  const kind = $('storeKind').value;
+  const items = storeData.items.filter((it) => (kind === 'all' || it.kind === kind) &&
+    (!q || `${it.name} ${it.author} ${it.description} ${it.id}`.toLowerCase().includes(q)));
+  box.textContent = '';
+  if (!items.length) { box.innerHTML = '<p class="muted">Nenhum plugin encontrado.</p>'; }
+  for (const it of items.slice(0, 150)) {
+    const row = document.createElement('div');
+    row.className = 'sitem';
+    const img = document.createElement('img');
+    img.alt = ''; img.loading = 'lazy'; img.src = it.icon;
+    img.onerror = () => { img.style.visibility = 'hidden'; };
+    const info = document.createElement('div');
+    info.className = 'si';
+    const b = document.createElement('b'); b.textContent = it.name;
+    const sm = document.createElement('small');
+    sm.textContent = [it.author && `por ${it.author}`, it.description, it.ai && 'feito com ajuda de IA', it.kind === 'openaction' && 'feito para o OpenDeck (pode não funcionar)'].filter(Boolean).join(' · ');
+    const a = document.createElement('a'); a.href = it.repository; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'ver no GitHub ↗';
+    info.append(b, sm, a);
+    row.append(img, info);
+    if (it.installed) {
+      const d = document.createElement('span'); d.className = 'done'; d.textContent = '✓ instalado';
+      row.appendChild(d);
+    } else {
+      const btn = document.createElement('button');
+      btn.className = 'primary'; btn.textContent = 'Instalar';
+      btn.onclick = async () => {
+        btn.disabled = true; btn.textContent = 'Baixando…';
+        try {
+          const r = await api('/api/store/install', { id: it.id });
+          it.installed = true;
+          btn.replaceWith(Object.assign(document.createElement('span'), { className: 'done', textContent: '✓ instalado' }));
+          $('storeInfo').textContent = `✓ ${r.name}${r.version ? ' v' + r.version : ''} instalado. Já aparece na aba Ações.`;
+          await load();
+        } catch (e) {
+          btn.disabled = false; btn.textContent = 'Instalar';
+          alert(`Não foi possível instalar "${it.name}".\n\n${e.message}`);
+        }
+      };
+      row.appendChild(btn);
+    }
+    box.appendChild(row);
+  }
+  if (items.length > 150) box.insertAdjacentHTML('beforeend', `<p class="muted">Mostrando 150 de ${items.length}. Use a busca para achar outros.</p>`);
+  const when = storeData.updated ? new Date(storeData.updated).toLocaleString('pt-BR') : '';
+  $('storeInfo').textContent = `${storeData.items.length} plugins no catálogo${when ? ' · lista de ' + when : ''}.`;
+}
+$('storeSearch').oninput = renderStore;
+$('storeKind').onchange = renderStore;
+
 // ---------------- plugins baixados (pasta Downloads) ----------------
 let dlSig = '';
 async function loadDownloads() {
