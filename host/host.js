@@ -18,7 +18,7 @@ fs.mkdirSync(userPlugins, { recursive: true });
 const defaults = {
   port: 3900,                 // porta que o celular acessa
   webPort: 80,                // também responde na porta 80 (sem ":3900" no endereço); 0 desliga
-  pluginPort: 28196,          // porta local dos plugins (só 127.0.0.1)
+  pluginPort: 39196,          // porta local dos plugins (só 127.0.0.1); se ocupada, usa outra livre
   discoveryPort: 3901,        // UDP: o app Android acha o PC sozinho
   bind: '0.0.0.0',
   pluginDirs: [userPlugins, path.join(__dirname, 'plugins')], // a primeira é a do usuário
@@ -30,10 +30,13 @@ const defaults = {
 let saved = {};
 try { saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch {}
 const cfg = { ...defaults, ...saved };
+// Até a v0.9.1 a porta dos plugins era a 28196, a mesma do programa oficial da Elgato:
+// com os dois abertos, quem abrisse depois não funcionava. Passa para a nova porta padrão.
+if (cfg.pluginPort === 28196) cfg.pluginPort = defaults.pluginPort;
 if (!cfg.token) cfg.token = crypto.randomBytes(24).toString('base64url');
 if (!cfg.pin) cfg.pin = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
 const saveCfg = () => {
-  const { dataDir: _d, userPlugins: _u, ...plain } = cfg;
+  const { dataDir: _d, userPlugins: _u, pluginPortLive: _l, ...plain } = cfg;
   const tmp = cfgFile + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(plain, null, 2));
   fs.renameSync(tmp, cfgFile);
@@ -209,6 +212,7 @@ startPhoneServer(deck, cfg, log, sourceMgr);
 startDiscovery(cfg, log);
 if (cfg.mdnsName) require('./src/mdns').startMdns(cfg.mdnsName, cfg.port, log);
 deck.start();
+pluginSrv.ready.then((port) => deck.setPluginPort(port)); // plugins iniciam com a porta que de fato abriu
 sourceMgr.migrate();
 sourceMgr.rescan(); // em segundo plano; plugins novos aparecem quando a busca termina
 

@@ -20,6 +20,7 @@ class Deck extends EventEmitter {
     this.dataDir = dataDir;
     this.pluginDirs = pluginDirs;
     this.pluginPort = pluginPort;
+    this.portReady = false; // vira true em setPluginPort()
     this.language = language;
     this.log = log;
     this.profileFile = path.join(dataDir, 'profile.json');
@@ -47,6 +48,14 @@ class Deck extends EventEmitter {
       if (!k.context) k.context = hexId();
       this.rt.set(k.context, { page, id, images: [], titles: [], state: k.state || 0 });
     });
+    for (const p of this.usedPlugins()) this.ensurePlugin(p);
+  }
+
+  // Chamado quando o servidor dos plugins abriu (talvez numa porta diferente da pedida):
+  // só então os plugins são iniciados, já sabendo a porta certa.
+  setPluginPort(port) {
+    this.pluginPort = port;
+    this.portReady = true;
     for (const p of this.usedPlugins()) this.ensurePlugin(p);
   }
 
@@ -394,7 +403,7 @@ class Deck extends EventEmitter {
   }
 
   ensurePlugin(p) {
-    if (p.builtin) return null;
+    if (p.builtin || this.portReady === false) return null;
     let pr = this.prun.get(p.uuid);
     if (pr) return pr;
     const code = resolveCode(p);

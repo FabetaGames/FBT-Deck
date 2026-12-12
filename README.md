@@ -158,7 +158,7 @@ Para compilar localmente, abra a pasta `android/` no Android Studio, ou rode `gr
 
 ## Segurança
 
-- A porta dos plugins (28196) só aceita conexões do próprio PC.
+- A porta dos plugins (39196, ou outra livre se essa estiver ocupada) só aceita conexões do próprio PC.
 - A página de configuração só abre no próprio PC.
 - O celular precisa de um token, que recebe ao digitar o PIN. Depois de 5 PINs errados, o host bloqueia novas tentativas por 1 minuto.
 - A configuração recusa pedidos vindos de outros sites (verificação de Origin e Host), o que bloqueia CSRF e DNS rebinding.

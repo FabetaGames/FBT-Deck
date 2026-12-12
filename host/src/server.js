@@ -155,7 +155,7 @@ function startPhoneServer(deck, cfg, log, sourceMgr) {
               action: k.action, title: k.title,
               states: (deck.actions.get(k.action) || { states: [{}] }).states.length,
               icons: k.icons || [], lockIcon: !!k.lockIcon, style: k.style || {},
-              pi: deck.piContext(id) ? `http://127.0.0.1:${cfg.pluginPort}/pi/${k.context}` : null,
+              pi: deck.piContext(id) ? `http://127.0.0.1:${cfg.pluginPortLive || cfg.pluginPort}/pi/${k.context}` : null,
             }])),
           });
         }
@@ -298,6 +298,7 @@ function phonePort() { return web.port80 ? '' : `:${currentPort}`; }
 let currentPort = 3900;
 
 // ---------------- servidor local dos plugins (+ runner de plugins HTML) ----------------
+const PLUGIN_PORT_FALLBACK = 39196;
 function startPluginServer(deck, cfg, log) {
   let runner = null;          // conexão do navegador headless
   let browser = null;         // processo do navegador
@@ -328,7 +329,7 @@ function startPluginServer(deck, cfg, log) {
       '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
       '--password-store=basic', '--use-mock-keychain', '--disable-dev-shm-usage',
       '--disable-features=Translate,MediaRouter,OptimizationHints',
-      `--user-data-dir=${profile}`, `http://127.0.0.1:${cfg.pluginPort}/__runner`,
+      `--user-data-dir=${profile}`, `http://127.0.0.1:${cfg.pluginPortLive || cfg.pluginPort}/__runner`,
     ];
     if (process.env.FBTDECK_BROWSER_NO_SANDBOX === '1' || (process.platform === 'linux' && process.getuid && process.getuid() === 0)) args.unshift('--no-sandbox');
     log(`Iniciando navegador headless para plugins HTML: ${exe}`);
@@ -398,9 +399,34 @@ function startPluginServer(deck, cfg, log) {
     deck.attachPluginSocket(conn);
   });
 
-  server.on('error', (e) => fatal(log, e, cfg.pluginPort));
-  server.listen(cfg.pluginPort, '127.0.0.1');
-  return { server, stop: () => { stopping = true; if (browser) browser.kill(); } };
+  // Se a porta estiver ocupada (ex.: o programa da Elgato usa a 28196), tenta outras sozinho.
+  // A porta é só interna (plugins ↔ FBT Deck), então qualquer uma livre serve.
+  const wanted = cfg.pluginPort;
+  const tries = [...new Set([wanted, ...Array.from({ length: 10 }, (_, i) => PLUGIN_PORT_FALLBACK + i), 0])];
+  const ready = new Promise((resolve) => {
+    const attempt = (i) => {
+      const onErr = (e) => {
+        server.off('listening', onOk);
+        if (e.code === 'EADDRINUSE' || e.code === 'EACCES') {
+          if (i + 1 < tries.length) return attempt(i + 1);
+        }
+        fatal(log, e, tries[i]);
+      };
+      const onOk = () => {
+        server.off('error', onErr);
+        server.on('error', (e) => log(`Servidor dos plugins: ${e.message}`));
+        // Porta que abriu de verdade (só nesta execução; o config.json continua com a pedida).
+        cfg.pluginPortLive = server.address().port;
+        if (cfg.pluginPortLive !== wanted) log(`A porta ${wanted} dos plugins está ocupada por outro programa; usando a ${cfg.pluginPortLive}.`);
+        resolve(cfg.pluginPortLive);
+      };
+      server.once('error', onErr);
+      server.once('listening', onOk);
+      server.listen(tries[i], '127.0.0.1');
+    };
+    attempt(0);
+  });
+  return { server, ready, stop: () => { stopping = true; if (browser) browser.kill(); } };
 }
 
 function fatal(log, e, port) {
