@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
-const { inspectManifestBuffer, statusText } = require('./plugins');
+const { inspectManifestBuffer, inspectEntryBuffer, statusText } = require('./plugins');
 
 const MAX_TOTAL = 1024 * 1024 * 1024; // 1 GB descompactado
 const MAX_FILES = 50000;
@@ -109,16 +109,25 @@ function entryData(buf, e) {
   return out;
 }
 
-// Acha a pasta do plugin dentro do zip: a do manifest.json mais perto da raiz.
+// Acha a pasta do plugin dentro do zip: a do manifest.json (ou entry.tp, do Touch Portal)
+// mais perto da raiz.
 function findRoot(entries) {
   let best = null;
   for (const e of entries) {
-    if (e.isDir || e.parts[e.parts.length - 1].toLowerCase() !== 'manifest.json') continue;
+    const n = e.parts[e.parts.length - 1].toLowerCase();
+    if (e.isDir || (n !== 'manifest.json' && n !== 'entry.tp')) continue;
     const dirParts = e.parts.slice(0, -1);
     if (dirParts.some((p) => p === '__MACOSX')) continue;
-    if (!best || dirParts.length < best.dirParts.length) best = { dirParts, entry: e };
+    const tp = n === 'entry.tp';
+    // Na mesma pasta, manifest.json ganha do entry.tp.
+    if (!best || dirParts.length < best.dirParts.length || (dirParts.length === best.dirParts.length && best.tp && !tp)) best = { dirParts, entry: e, tp };
   }
   return best;
+}
+// Lê o manifest (ou o entry.tp) da pasta do plugin dentro do zip.
+function inspectRoot(zip, root) {
+  const dirName = root.dirParts[root.dirParts.length - 1] || 'plugin';
+  return root.tp ? inspectEntryBuffer(zip.data(root.entry), dirName) : inspectManifestBuffer(zip.data(root.entry));
 }
 
 // Instala o zip em `dest`. Se já existir um plugin com a mesma pasta, ele é atualizado
@@ -126,11 +135,11 @@ function findRoot(entries) {
 async function installPlugin(buf, dest, { stop } = {}) {
   const zip = readZip(buf);
   const root = findRoot(zip.entries);
-  if (!root) throw new InstallError('Não achei o manifest.json dentro do arquivo: isso não parece um plugin de Stream Deck.', 'nomanifest');
+  if (!root) throw new InstallError('Não achei o manifest.json (nem o entry.tp do Touch Portal) dentro do arquivo: isso não parece um plugin.', 'nomanifest');
   const top = root.dirParts[root.dirParts.length - 1] || '';
   if (/\.ulanziPlugin$/i.test(top)) throw new InstallError('Plugins no formato Ulanzi ainda não são suportados.', 'ulanzi');
 
-  const info = inspectManifestBuffer(zip.data(root.entry));
+  const info = inspectRoot(zip, root);
   if (info.status !== 'ok') {
     throw new InstallError(info.status === 'protected'
       ? `Este plugin é protegido ${info.by ? 'pela ' + info.by : 'pelo fabricante'}: o manifest vem criptografado e só funciona no programa original. Nada foi instalado.`
@@ -139,10 +148,11 @@ async function installPlugin(buf, dest, { stop } = {}) {
   const m = info.manifest;
   let folder;
   if (/\.sdPlugin$/i.test(top)) folder = top;
+  else if (root.tp && top && !/^\.+$/.test(top)) folder = top; // Touch Portal: a pasta do .tpp mantém o nome
   else {
     const id = String(m.UUID || '');
     if (!/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new InstallError('O manifest não tem um UUID válido.', 'nouuid');
-    folder = `${id}.sdPlugin`;
+    folder = root.tp ? id : `${id}.sdPlugin`;
   }
   if (folder !== path.basename(folder) || !cleanName(folder)) throw new InstallError('Nome de pasta inválido.', 'unsafe');
 
@@ -174,4 +184,4 @@ async function installPlugin(buf, dest, { stop } = {}) {
   }
 }
 
-module.exports = { installPlugin, readZip, findRoot, InstallError };
+module.exports = { installPlugin, readZip, findRoot, inspectRoot, InstallError };

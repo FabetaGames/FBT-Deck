@@ -28,6 +28,7 @@ function scanRoots() {
 }
 
 function vendorOf(p) {
+  if (/touch ?portal/i.test(p)) return 'Touch Portal';
   if (/elgato/i.test(p)) return 'Elgato Stream Deck';
   if (/ulanzi/i.test(p)) return 'Ulanzi Studio';
   if (/ajazz/i.test(p)) return 'AJAZZ';
@@ -64,6 +65,13 @@ async function findPluginFolders({ exclude = [] } = {}) {
     }
     queue = next;
   }
+  // Touch Portal: as pastas dos plugins não têm sufixo, então procura no lugar conhecido.
+  for (const root of scanRoots()) {
+    const tpDir = path.resolve(root, 'TouchPortal', 'plugins');
+    if (ex.includes(tpDir.toLowerCase()) || found.some((f) => f.path.toLowerCase() === tpDir.toLowerCase())) continue;
+    const c = countPlugins(tpDir);
+    if (c && c.sd) found.push({ path: tpDir, vendor: 'Touch Portal', sd: c.sd, ulanzi: 0 });
+  }
   return found;
 }
 
@@ -73,8 +81,8 @@ function countPlugins(dir) {
   try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!e.isDirectory()) continue;
-      if (/\.sdPlugin$/i.test(e.name)) sd++;
-      else if (/\.ulanziPlugin$/i.test(e.name)) ulanzi++;
+      if (/\.ulanziPlugin$/i.test(e.name)) ulanzi++;
+      else if (require('./plugins').isPluginFolder(dir, e.name)) sd++;
     }
   } catch { return null; }
   return { sd, ulanzi };
@@ -85,7 +93,7 @@ async function copyPlugins(src, dest) {
   await fs.promises.mkdir(dest, { recursive: true });
   let copied = 0, skipped = 0;
   for (const e of await fs.promises.readdir(src, { withFileTypes: true })) {
-    if (!e.isDirectory() || !/\.sdPlugin$/i.test(e.name)) continue;
+    if (!e.isDirectory() || !require('./plugins').isPluginFolder(src, e.name)) continue;
     // Protegidos, sem manifest ou sem botões não funcionam no FBT Deck: não adianta copiar.
     if (require('./plugins').inspectManifest(path.join(src, e.name)).status !== 'ok') { skipped++; continue; }
     const to = path.join(dest, e.name);
@@ -131,15 +139,18 @@ function listPluginsIn(dir) {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of entries) {
-    if (!e.isDirectory() || !PLUGIN_RE.test(e.name)) continue;
+    if (!e.isDirectory()) continue;
+    const isTp = !PLUGIN_RE.test(e.name) && require('./plugins').isPluginFolder(dir, e.name);
+    if (!PLUGIN_RE.test(e.name) && !isTp) continue;
     const full = path.join(dir, e.name);
-    const kind = /\.sdPlugin$/i.test(e.name) ? 'sd' : 'ulanzi';
+    // 'sd' = formato que o FBT Deck roda (Elgato/Mirabox e Touch Portal); 'ulanzi' ainda não.
+    const kind = /\.ulanziPlugin$/i.test(e.name) ? 'ulanzi' : 'sd';
     const info = inspectManifest(full);
     const m = info.manifest || {};
     const id = e.name.replace(PLUGIN_RE, '');
     const act0 = (m.Actions || [])[0] || {};
     out.push({
-      folder: e.name, kind,
+      folder: e.name, kind, format: info.format === 'tp' ? 'tp' : undefined,
       uuid: m.UUID || id,
       name: (typeof m.Name === 'string' && m.Name.trim()) || fallbackName(full, id),
       version: m.Version || '',
@@ -157,9 +168,8 @@ function listPluginsIn(dir) {
 
 // Copia UM plugin (pasta .sdPlugin) para o destino. Recusa nomes fora da pasta de origem.
 async function copyOnePlugin(src, folder, dest) {
-  if (!/\.sdPlugin$/i.test(folder) || folder !== path.basename(folder)) throw new Error('plugin inválido');
+  if (folder !== path.basename(folder) || folder.startsWith('.') || !require('./plugins').isPluginFolder(src, folder)) throw new Error('plugin não encontrado');
   const from = path.join(src, folder);
-  if (!fs.existsSync(path.join(from, 'manifest.json'))) throw new Error('plugin não encontrado');
   const { inspectManifest, statusText } = require('./plugins');
   const info = inspectManifest(from);
   if (info.status !== 'ok') throw new Error(statusText(info, vendorOf(src)));
@@ -179,6 +189,7 @@ function runningVendors() {
       if (/stream ?dock|vsd ?craft/i.test(out)) names.push('Mirabox Stream Dock');
       if (/ulanzi/i.test(out)) names.push('Ulanzi Studio');
       if (/ajazz/i.test(out)) names.push('AJAZZ');
+      if (/touchportal|touch portal/i.test(out)) names.push('Touch Portal');
       resolve(names);
     };
     const [cmd, args] = process.platform === 'win32' ? ['tasklist', ['/fo', 'csv', '/nh']] : ['ps', ['-A', '-o', 'comm=']];

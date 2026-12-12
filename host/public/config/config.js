@@ -415,7 +415,7 @@ function renderSources() {
       nm.textContent = p.name;
       const small = document.createElement('small');
       const blocked = p.kind === 'sd' && p.status !== 'ok';
-      small.textContent = [p.version && `v${p.version}`, p.usedBy && `em ${p.usedBy} botão(ões)`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)', blocked && p.problem].filter(Boolean).join(' · ');
+      small.textContent = [p.version && `v${p.version}`, p.usedBy && `em ${p.usedBy} botão(ões)`, p.kind === 'ulanzi' && 'formato Ulanzi (ainda não suportado)', p.format === 'tp' && 'Touch Portal', blocked && p.problem].filter(Boolean).join(' · ');
       nm.appendChild(small);
       nm.title = `${p.name}\n${p.folder}` + (blocked ? `\n\n${p.problem}` : '');
       const right = document.createElement('div');
@@ -509,7 +509,7 @@ async function loadMine() {
       nm.appendChild(tag);
     }
     const small = document.createElement('small');
-    small.textContent = [p.version && `v${p.version}`, !blocked && (p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão'), p.kind === 'ulanzi' && 'formato Ulanzi', blocked && p.problem].filter(Boolean).join(' · ');
+    small.textContent = [p.version && `v${p.version}`, !blocked && (p.usedBy ? `usado em ${p.usedBy} botão(ões)` : 'não usado em nenhum botão'), p.kind === 'ulanzi' && 'formato Ulanzi', p.format === 'tp' && 'Touch Portal', blocked && p.problem].filter(Boolean).join(' · ');
     nm.appendChild(small);
     let btn = document.createElement('button');
     if (p.bundled) {

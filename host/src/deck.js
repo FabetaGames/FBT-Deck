@@ -74,6 +74,8 @@ class Deck extends EventEmitter {
   applyPluginDirs(dirs) {
     this.pluginDirs = dirs;
     this.reloadPlugins();
+    // Plugins que saíram da lista (ex.: "Remover"/deixar de usar) param de rodar.
+    for (const uuid of [...this.prun.keys()]) if (!this.plugins.some((p) => p.uuid === uuid)) this.stopPlugin(uuid);
     for (const p of this.usedPlugins()) this.ensurePlugin(p);
     this.emit('layout', this.layout());
   }
@@ -457,6 +459,16 @@ class Deck extends EventEmitter {
 
   _launch(pr) {
     const p = pr.plugin;
+    if (pr.kind === 'tp') {
+      // Plugin do Touch Portal: a ponte faz o papel do WebSocket do plugin.
+      pr.conn = require('./touchportal').createBridge(this, pr);
+      this._deviceConnect(pr);
+      for (const [id, k] of Object.entries(this.keys())) {
+        const a = this.actions.get(k.action);
+        if (a && a.plugin.uuid === p.uuid && this.isVisible(id)) this._appear(k, id, true);
+      }
+      return;
+    }
     if (pr.regId) this.regMap.delete(pr.regId);
     pr.regId = hexId();
     pr.conn = null;
@@ -498,6 +510,7 @@ class Deck extends EventEmitter {
     this._stopCompanion(pr);
     this.prun.delete(uuid);
     if (pr.regId) this.regMap.delete(pr.regId);
+    if (pr.kind === 'tp') { const c = pr.conn; pr.conn = null; return c ? c.close() : Promise.resolve(); }
     if (pr.conn) pr.conn.close();
     if (pr.kind === 'html') { this.emit('html-unload', { plugin: pr.plugin }); return Promise.resolve(); }
     const proc = pr.proc;
@@ -524,6 +537,7 @@ class Deck extends EventEmitter {
     for (const pr of this.prun.values()) {
       pr.stopped = true;
       if (pr.proc) pr.proc.kill();
+      if (pr.kind === 'tp' && pr.conn) pr.conn.close(true);
       this._stopCompanion(pr);
     }
   }
@@ -551,7 +565,9 @@ class Deck extends EventEmitter {
     const act = this.actions.get(ref.k.action);
     const rel = act && this.piPath(act);
     if (!rel) return null;
+    const tp = act.plugin.tp ? require('./touchportal') : null;
     return {
+      html: tp ? tp.piHtml(act.plugin, act.uuid) : undefined,
       port: this.pluginPort, context, plugin: act.plugin,
       file: path.join(act.plugin.dir, rel),
       info: JSON.stringify(this.info(act.plugin)),

@@ -391,7 +391,7 @@ function startPluginServer(deck, cfg, log) {
       const b = deck.piBoot(m[1]);
       if (!b) { res.writeHead(404); return res.end('Property Inspector indisponível'); }
       return serveBooted(res, b.plugin, b.file,
-        `${b.port},${JSON.stringify(b.context)},'registerPropertyInspector',${JSON.stringify(b.info)},${JSON.stringify(b.actionInfo)}`);
+        `${b.port},${JSON.stringify(b.context)},'registerPropertyInspector',${JSON.stringify(b.info)},${JSON.stringify(b.actionInfo)}`, b.html);
     }
     m = /^\/pfile\/(\d+)\/(.+)$/.exec(p);
     if (m) {
@@ -458,9 +458,9 @@ function fatal(log, e, port) {
 
 // Serve o HTML de um plugin com <base> apontando para a pasta dele e a chamada
 // connectElgatoStreamDeckSocket(...) que o software oficial faria ao carregar.
-function serveBooted(res, plugin, file, callArgs) {
-  let html;
-  try { html = fs.readFileSync(file, 'utf8'); } catch { res.writeHead(404); return res.end(); }
+function serveBooted(res, plugin, file, callArgs, generated) {
+  let html = generated;
+  if (html == null) { try { html = fs.readFileSync(file, 'utf8'); } catch { res.writeHead(404); return res.end(); } }
   const relDir = path.relative(plugin.dir, path.dirname(file)).split(path.sep).filter(Boolean).map(encodeURIComponent).join('/');
   const base = `<base href="/pfile/${plugin.idx}/${relDir ? relDir + '/' : ''}">`;
   const script = `<script>window.addEventListener('load',function(){connectElgatoStreamDeckSocket(${callArgs});});</script>`;
