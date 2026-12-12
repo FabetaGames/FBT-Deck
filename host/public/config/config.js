@@ -119,15 +119,43 @@ function paint(k) {
   t.style.fontSize = k.size ? Math.round(k.size * 84 / 84) + 'px' : '';
 }
 
+// Plugins recolhidos na aba Ações (lembrado neste navegador).
+const COLLAPSE_KEY = 'fbtdeck.collapsedPlugins';
+let collapsed = new Set();
+try { collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]')); } catch {}
+function saveCollapsed() { try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsed])); } catch {} }
+function setCollapsed(uuid, on) { if (on) collapsed.add(uuid); else collapsed.delete(uuid); saveCollapsed(); }
+
 function renderActions() {
   const box = $('actions');
   box.textContent = '';
+  $('actionsAll').hidden = state.plugins.length < 2;
   if (!state.plugins.length) { box.innerHTML = '<p class="muted">Nenhum plugin encontrado.</p>'; return; }
   for (const p of state.plugins) {
-    const h = document.createElement('div');
+    const group = document.createElement('div');
+    group.className = 'pgroup' + (collapsed.has(p.uuid) ? ' closed' : '');
+    const h = document.createElement('button');
+    h.type = 'button';
     h.className = 'plugin';
-    h.textContent = `${p.plugin} · ${p.code}`;
-    box.appendChild(h);
+    h.setAttribute('aria-expanded', String(!collapsed.has(p.uuid)));
+    h.title = `${p.plugin} · ${p.code}\nClique para ${collapsed.has(p.uuid) ? 'mostrar' : 'esconder'} as ações`;
+    h.innerHTML = '<span class="chev">▾</span><img alt=""><span class="pname"></span><span class="pcount"></span>';
+    const icon = (p.actions.find((a) => a.icon) || {}).icon;
+    if (icon) h.children[1].src = icon; else h.children[1].style.visibility = 'hidden';
+    h.children[2].textContent = p.plugin;
+    h.children[3].textContent = p.actions.length;
+    h.onclick = () => {
+      const close = !group.classList.contains('closed');
+      group.classList.toggle('closed', close);
+      h.setAttribute('aria-expanded', String(!close));
+      h.title = `${p.plugin} · ${p.code}\nClique para ${close ? 'mostrar' : 'esconder'} as ações`;
+      setCollapsed(p.uuid, close);
+    };
+    group.appendChild(h);
+    const list = document.createElement('div');
+    list.className = 'plist';
+    const inner = document.createElement('div');
+    list.appendChild(inner);
     for (const a of p.actions) {
       const b = document.createElement('button');
       b.className = 'action';
@@ -142,9 +170,15 @@ function renderActions() {
         await api('/api/key', { id: selected, action: a.uuid });
         await load();
       });
-      box.appendChild(b);
+      inner.appendChild(b);
     }
+    group.appendChild(list);
+    box.appendChild(group);
   }
+}
+function setAllCollapsed(on) {
+  for (const p of state.plugins) setCollapsed(p.uuid, on);
+  renderActions();
 }
 
 function renderSelection() {
@@ -525,6 +559,8 @@ async function installFile(file) {
     alert(`Não foi possível instalar "${file.name}".\n\n${e.message}`);
   }
 }
+$('collapseAll').onclick = () => setAllCollapsed(true);
+$('expandAll').onclick = () => setAllCollapsed(false);
 $('installPlugin').onclick = () => $('installFile').click();
 $('installFile').onchange = () => {
   const f = $('installFile').files[0];

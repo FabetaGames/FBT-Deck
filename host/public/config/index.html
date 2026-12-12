@@ -34,7 +34,20 @@
   input, select, button { font:inherit; color:var(--text); background:#101114; border:1px solid var(--line); border-radius:8px; padding:6px 9px; }
   input[type=number] { width:64px; }
   button { cursor:pointer; } button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .plugin { margin:10px 0 4px; font-weight:600; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .pgroup { border:1px solid var(--line, #2a2c33); border-radius:10px; margin-bottom:6px; background:#17181c; }
+  .plugin { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:8px 10px; background:transparent; border:0; border-radius:10px; font-weight:600; font-size:13px; color:var(--text, #e8e8ea); cursor:pointer; }
+  .plugin:hover { background:#202227; }
+  .plugin .chev { width:12px; color:var(--muted); transition:transform .18s; display:inline-block; }
+  .pgroup.closed .plugin .chev { transform:rotate(-90deg); }
+  .plugin img { width:22px; height:22px; object-fit:contain; border-radius:5px; background:#222; flex:none; }
+  .plugin .pname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .plugin .pcount { font-size:11px; font-weight:500; color:var(--muted); background:#24262c; border-radius:999px; padding:1px 8px; }
+  .plist { display:grid; grid-template-rows:1fr; transition:grid-template-rows .2s ease; }
+  .plist > div { overflow:hidden; padding:0 6px 6px; }
+  .pgroup.closed .plist { grid-template-rows:0fr; }
+  .pgroup.closed .plist > div { padding-bottom:0; }
+  .actbar { display:flex; gap:6px; margin-bottom:8px; }
+  .actbar button { font-size:12px; padding:4px 10px; }
   .action { display:flex; gap:8px; align-items:center; width:100%; text-align:left; margin-bottom:4px; background:transparent; border-color:transparent; }
   .action:hover { background:#202227; }
   .action img { width:28px; height:28px; object-fit:contain; border-radius:6px; background:#222; }
@@ -200,7 +213,8 @@
     </div>
 
     <div id="tabActions" class="tab">
-      <div class="sub">Arraste uma ação para o botão desejado, ou selecione o botão e clique na ação.</div>
+      <div class="sub">Arraste uma ação para o botão desejado, ou selecione o botão e clique na ação. Clique no nome do plugin para abrir ou fechar a lista.</div>
+      <div class="actbar" id="actionsAll"><button type="button" id="collapseAll">Recolher todos</button><button type="button" id="expandAll">Abrir todos</button></div>
       <div id="actions"></div>
     </div>
 
